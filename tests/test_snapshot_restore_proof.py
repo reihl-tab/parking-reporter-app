@@ -18,7 +18,8 @@ spec.loader.exec_module(m)
 class ProofTest(unittest.TestCase):
     def guest(self, unhealthy=False, missing=False):
         def run(args, **kwargs):
-            self.assertEqual(args[:3], ['adb', '-s', 'emulator-5554'])
+            self.assertTrue(args[0].endswith('/platform-tools/adb'))
+            self.assertEqual(args[1:3], ['-s', 'emulator-5554'])
             if 'sys.boot_completed' in args:
                 out = '1\n'
             elif 'path' in args:
@@ -61,6 +62,21 @@ class ProofTest(unittest.TestCase):
         self.assertEqual('SNAPSHOT-WARM-RESTORE-VERIFIED\n', self.exercise(
             b"Successfully loaded snapshot 'default_boot'"))
 
+    def test_benign_cold_boot_reference_does_not_override_actual_warm_load(self):
+        self.assertIn('VERIFIED', self.exercise(b"Successfully loaded snapshot 'default_boot'\nINFO | cold boot documentation link disabled"))
+
+    def test_persistent_package_refusal_keeps_fixed_reason(self):
+        with self.assertRaisesRegex(m.RestoreRejected, '^preinstalled_package_missing$'):
+            self.exercise(b"Successfully loaded snapshot 'default_boot'", self.guest(missing=True))
+
+    def test_sdk_adb_path_does_not_depend_on_path(self):
+        with patch.dict(m.os.environ, {'ANDROID_HOME': '/synthetic-sdk'}):
+            calls = []
+            def run(args, **kwargs):
+                calls.append(args[0]); return self.guest()(args, **kwargs)
+            m.check_guest(run)
+        self.assertEqual(['/synthetic-sdk/platform-tools/adb']*5, calls)
+
     def test_failure_fallback_exit_and_missing_load_never_pass(self):
         for log, exited in ((b"Failed to load snapshot", False),
                             (b'Performing a cold boot', False),
@@ -82,7 +98,7 @@ class ProofTest(unittest.TestCase):
             output = io.StringIO()
             with redirect_stdout(output):
                 self.assertEqual(3, m.main())
-            self.assertEqual('SNAPSHOT-WARM-RESTORE-REJECTED\n', output.getvalue())
+            self.assertEqual('SNAPSHOT-WARM-RESTORE-REJECTED\nSNAPSHOT-WARM-RESTORE-REASON:probe_unavailable\n', output.getvalue())
 
     def test_late_deadline_failure_exit_and_log_growth_cannot_certify_success(self):
         for mode in ('deadline', 'fallback', 'failure', 'exit', 'oversize'):
@@ -102,7 +118,7 @@ class ProofTest(unittest.TestCase):
                     elif mode == 'exit':
                         child.poll.return_value = 1
                     else:
-                        value = {'fallback': b'cold boot', 'failure': b'Failed to load snapshot',
+                        value = {'fallback': b'\nPerforming a cold boot', 'failure': b'Failed to load snapshot',
                                  'oversize': b'x' * (8 * 1024 * 1024 + 1)}[mode]
                         logs[0].write(value)
                         logs[0].flush()
