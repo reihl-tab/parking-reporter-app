@@ -14,6 +14,8 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 
+// Phone fixtures use NANPA fictitious/non-working 555-0100..0199 numbers.
+// https://www.nanpa.com/numbering/555-line-numbers
 class PassportLocalProfileTest {
     @get:Rule val compose = createComposeRule()
     @Test fun passportSavesLocalProfileWithoutAnIdAndNoInventedIdentity() {
@@ -27,7 +29,7 @@ class PassportLocalProfileTest {
         // Issue #295: the save button requires every reporter field filled and valid.
         compose.onNodeWithText("שם פרטי").performTextInput("בדיקה")
         compose.onNodeWithText("שם משפחה").performTextInput("מדווח")
-        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("050-123-4567")
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("+12025550100")
         compose.onNodeWithText("אימייל").performScrollTo().performTextReplacement("synthetic@example.com")
         compose.onNodeWithText("במצב דרכון נשלח בממשק", substring = true).assertDoesNotExist()
         File(context.filesDir, "passport-local-profile-synthetic.png").outputStream().use { compose.onNode(isRoot() and hasAnyDescendant(hasText("טלפון"))).captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -40,7 +42,7 @@ class PassportLocalProfileTest {
         UiPrefsLanguageStore.of(context).set(AppCatalog.defaultCode(context))
         val catalog = AppCatalog.get(context)
         val strings = io.github.reihlinstinct.reporter.i18n.Strings(catalog, AppCatalog.defaultCode(context))
-        val stored = ReporterSettings("בדיקה", "מדווח", "0500000000", "", "synthetic@example.invalid",
+        val stored = ReporterSettings("בדיקה", "מדווח", "+12025550100", "", "synthetic@example.invalid",
             passportMode = true, passportNumber = "SYNTHETIC-PASSPORT")
         var requests = 0
         var saves = 0

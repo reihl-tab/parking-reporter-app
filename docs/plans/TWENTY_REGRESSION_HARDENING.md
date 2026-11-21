@@ -59,3 +59,20 @@ short-secret diagnostic policy, corrects the icon probe description to interior
 columns, and moves this batch note out of the historical 0.4.0 release. Exact-head
 CI and same-reviewer delta review remain required. Actual corners, TalkBack and
 the extended keyboard matrix are still not claimed.
+
+
+## Diagnostic residual risk and fixture provenance
+
+Discovered sensitive strings of one to three characters are matched against whole
+leaves globally. Embedded occurrences inside a longer nonsensitive leaf remain in
+the diagnostic. This avoids destroying dates and counts, but it is a residual
+privacy limitation, not a guarantee of all-echo removal. Explicitly supplied
+credentials still use global substring removal, including short values. The
+regression pins both behaviors; it does not approve publishing private diagnostics.
+
+Settings test phone values use NANPA's fictitious non-working 555-0100..0199
+range, with the +1 country code, rather than potentially assigned Israeli mobiles.
+Source: https://www.nanpa.com/numbering/555-line-numbers . These isolated local
+settings tests make no phone calls or municipal requests and accept international
+numbers through the existing supported-phone validation. They no longer exercise
+Israeli-mobile canonicalization, which remains in the dedicated input tests.

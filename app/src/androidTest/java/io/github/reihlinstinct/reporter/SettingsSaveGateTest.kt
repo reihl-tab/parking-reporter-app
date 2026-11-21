@@ -24,6 +24,8 @@ import org.junit.Test
  *    valid, and says next to the button exactly what is missing;
  *  - the passport field says inline why it blocks saving;
  *  - field errors are announced to screen readers (live region). */
+// Phone fixtures use NANPA fictitious/non-working 555-0100..0199 numbers.
+// https://www.nanpa.com/numbering/555-line-numbers
 class SettingsSaveGateTest {
     @get:Rule val compose = createComposeRule()
 
@@ -46,7 +48,7 @@ class SettingsSaveGateTest {
         compose.onNodeWithText("שם פרטי").performScrollTo().performTextInput("בדיקה")
         compose.onNodeWithText("שם משפחה").performScrollTo().performTextInput("מדווח")
         if (includeId) compose.onNodeWithText("מספר זהות").performScrollTo().performTextReplacement("000000018")
-        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("050-123-4567")
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("+12025550100")
         compose.onNodeWithText("אימייל").performScrollTo().performTextReplacement("synthetic@example.com")
     }
 
@@ -210,10 +212,10 @@ class SettingsSaveGateTest {
 
     @Test fun legacyInvalidIdBlocksUnrelatedSaveUntilAnExplicitRepair() {
         pinHebrew()
-        val legacy = ReporterSettings("בדיקה", "מדווח", "0500000000", "000000019", "synthetic@example.invalid")
+        val legacy = ReporterSettings("בדיקה", "מדווח", "+12025550100", "000000019", "synthetic@example.invalid")
         var saves = 0
         compose.setContent { AppTheme { SettingsScreen(legacy, { _, _, _ -> saves++ }, {}) } }
-        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("0500000001")
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("+12025550101")
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("מספר תעודת הזהות אינו תקין. בדוק את הספרות וספרת הביקורת.").performScrollTo().assertIsDisplayed()
