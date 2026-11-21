@@ -27,3 +27,11 @@ contents, hashes or full paths. Rejected values remain unchanged. No workflow,
 cache permissions, private-data access or live-consumer activation is added.
 A successful producer/restore run is still needed before claiming recovery;
 clearing this first refusal may expose another blocker.
+
+## Independent read bound and evidence limits (#712)
+A synthetic descriptor-size under-report test proves the 17-byte read cap even
+when the separate size precheck cannot reject the file. The scanner stops at
+the first rejected entry: its observed classification says nothing about later
+entries. Nonblocking open precedes descriptor-type rejection; normal unprivileged
+hosted runners cannot create device nodes. Revisit that ordering only if the
+runner threat model changes. No permissions or accepted filenames are broadened.
