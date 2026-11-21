@@ -69,6 +69,17 @@ def execute(report, pin, claim, api, guard, run_id):
     api.preflight([report])  # Includes live municipal category verification.
     record = dict(schemaVersion=1, originalHash=pin['originalSha256'], outgoingHash=pin['outgoingSha256'], report=report, runId=run_id, state='reserved')
     claim.save(record)
+    return execute_reserved(record, claim, api, guard)
+
+
+def execute_reserved(record, claim, api, guard):
+    """Internal write phase after a durable reservation, not a public entry point.
+
+    Batch controllers may preflight and reserve ALL records before this phase.
+    They must supply the same validated records and a current write guard.
+    """
+    need(record.get('state') == 'reserved', 'case is not freshly reserved')
+    report = record['report']
     record['state'] = 'creating'; claim.save(record)
     guard()  # Recheck route and expiry immediately before contact/create.
     case = api.create(report)
