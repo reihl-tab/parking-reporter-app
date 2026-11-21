@@ -69,6 +69,27 @@ def private_heads(env):
     return result
 
 
+def bounded_history_tree(raw):
+    """Count-only readiness signal and fixed refusal tokens, never private input."""
+    def refuse(token):
+        print('APPROVED_BATCH_HISTORY_REFUSED reason=' + token)
+        raise ValueError('history metadata refused')
+    if len(raw) > 8*1024*1024: refuse('BYTE_LIMIT')
+    try:
+        tree = json.loads(raw)
+    except (ValueError, UnicodeError):
+        refuse('INVALID_JSON')
+    if not isinstance(tree, dict): refuse('INVALID_SHAPE')
+    if tree.get('truncated') is True: refuse('TRUNCATED')
+    if tree.get('truncated') is not False or not isinstance(tree.get('tree'), list):
+        refuse('INVALID_SHAPE')
+    if not tree['tree']: refuse('EMPTY_TREE')
+    if len(tree['tree']) > 50000: refuse('ENTRY_LIMIT')
+    print('APPROVED_BATCH_HISTORY_METADATA bytes=' + str(len(raw)) +
+          ' entries=' + str(len(tree['tree'])) + ' maxBytes=8388608 maxEntries=50000')
+    return tree
+
+
 def history_snapshot(root, env, heads, photo_oids):
     destination = root / 'history.git'
     destination.mkdir(mode=0o700, exist_ok=False)
@@ -93,10 +114,7 @@ def history_snapshot(root, env, heads, photo_oids):
                      'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'})
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=45) as response:
             raw = response.read(8*1024*1024+1)
-        need(len(raw) <= 8*1024*1024, 'history tree too large')
-        tree = json.loads(raw)
-        need(tree.get('truncated') is False and isinstance(tree.get('tree'), list) and
-             0 < len(tree['tree']) <= 50000, 'history tree incomplete')
+        tree = bounded_history_tree(raw)
         snapshot = Snapshot.__new__(Snapshot)
         snapshot.repo, snapshot.commit, snapshot.entries = str(destination), sha, {}
         for row in tree['tree']:

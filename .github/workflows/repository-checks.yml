@@ -106,6 +106,8 @@ jobs:
           /tmp/venv/bin/python scripts/test_approved_batch_package.py
           /tmp/venv/bin/python scripts/test_approved_batch_history.py
           /tmp/venv/bin/python scripts/test_approved_batch_worker.py
+      - name: Approved batch archive inventory and failure cleanup (synthetic only)
+        run: python3 -m unittest discover -s tests -p 'test_approved_batch_evidence_archive.py' -v
       - name: Regression test test summaries and strict installed-upgrade gates
         run: |
           python3 -m unittest discover -s tests -p 'test_test_summary.py' -v

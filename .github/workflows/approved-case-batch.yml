@@ -118,11 +118,7 @@ jobs:
       if: always()
       env:
         TRIAL_DATA_KEY: ${{ secrets.TRIAL_DATA_KEY }}
-      run: "set -euo pipefail\ntrap 'shred -u /tmp/approved-case-batch-evidence.tgz 2>/dev/null || true' EXIT\n\
-        if [ -d /tmp/approved-case-batch ]; then\n  tar czf /tmp/approved-case-batch-evidence.tgz -C /tmp/approved-case-batch\
-        \ .\n  openssl enc -aes-256-cbc -pbkdf2 -md sha256 -iter 200000 -salt -in /tmp/approved-case-batch-evidence.tgz\
-        \ -out /tmp/approved-case-batch-evidence.tgz.enc -pass env:TRIAL_DATA_KEY\n  test -s /tmp/approved-case-batch-evidence.tgz.enc\n\
-        \  shred -u /tmp/approved-case-batch-evidence.tgz\nfi\n"
+      run: bash scripts/archive_approved_batch_evidence.sh
     - name: Upload encrypted evidence only
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

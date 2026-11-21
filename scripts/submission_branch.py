@@ -98,7 +98,7 @@ def source_guard(env, read=github_read):
             need(comparison.get('behind_by') == 0 and comparison.get('status') in {'ahead', 'identical'} and
                  comparison.get('merge_base_commit', {}).get('sha') == main,
                  'approved source does not contain current main')
-        review = read('/commits/' + approved_source + '/status', env)
+        review = read('/commits/' + approved_source + '/status?per_page=100', env)
         statuses = review.get('statuses', [])
         need(review.get('total_count') == len(statuses) and len(statuses) <= 100,
              'independent source review evidence incomplete')
@@ -113,8 +113,8 @@ def source_guard(env, read=github_read):
     rows = checks.get('check_runs', [])
     need(checks.get('total_count') == len(rows) and 0 < len(rows) <= 100, 'incomplete source check evidence')
     # This workflow's own checks are necessarily running. Everything else must
-    # already have passed on the approved source commit. The legacy independent-review
-    # commit status is not technical CI and is intentionally not read here.
+    # already have passed on the approved source commit. Explicit-source review
+    # status was checked above; it is separate from this technical-CI inventory.
     rows = [c for c in rows if c.get('name') not in {'submission-source', 'submit-one'}]
     names = {c['name'] for c in rows}
     need(REQUIRED_CHECKS <= names, 'source technical checks missing')

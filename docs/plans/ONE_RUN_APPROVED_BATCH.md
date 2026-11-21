@@ -155,19 +155,29 @@ reviewer policy. A code merge or a successful synthetic test makes no such
 account-policy decision. Do not provision secrets, widen branch policies or set
 the route variable merely to make a readiness check green. Re-read live settings
 after the owner's decision and before any execution. Until then preserve the
-working single-report route and #683 unchanged.
+working single-report route and the separately archived old recovery source.
 
 ## Operational limits and evidence minimization follow-up
 
-The recursive private-history scan stops on a truncated tree, more than50000
-entries or an8MiB metadata response. These are safe refusals but an archive-growth
+The recursive private-history scan stops on a truncated tree, more than 50000
+entries or an 8 MiB metadata response. These are safe refusals but an archive-growth
 cliff; inspect coverage/counts during readiness rather than treating all future
-archive sizes as supported. The selective history Git store may reach100MiB.
-Current encrypted evidence still includes that store and decrypted input.zip;
-exclude both in a reviewed evidence-minimization follow-up. Encryption is not a
-reason to retain unrelated historical objects for14days.
+archive sizes as supported. The selective history Git store may reach 100 MiB.
+Encrypted evidence excludes the root history.git store and input.zip* packages.
+Per-case staged photos, encrypted history-check/receipt evidence and private
+bridge diagnostics remain available for reconciliation. A shell exit trap removes
+plaintext archives on tar, encryption and size-check failures, and partial
+ciphertext is not published. Encryption is not a reason to retain unrelated
+historical objects for 14 days. Successful tree metadata reads log only byte and
+entry counts with the fixed limits, never paths or record identifiers. Refused
+truncated/oversize trees still stop before history is treated as complete.
 
-Batch scope remains sidewalk topic1145 only, one outgoing JPEG per case. The
-single-case lane's1144/1068 support does not widen this worker or justify mapping
-a non-sidewalk report to1145. All cases still require exact approved inputs,
+Batch scope remains sidewalk topic 1145 only, one outgoing JPEG per case. The
+single-case lane's 1144/1068 support does not widen this worker or justify mapping
+a non-sidewalk report to 1145. All cases still require exact approved inputs,
 current history reconciliation and explicit execution authority.
+
+History metadata refusals emit only fixed reason tokens (`BYTE_LIMIT`,
+`ENTRY_LIMIT`, `TRUNCATED`, `INVALID_SHAPE`, `EMPTY_TREE`, `INVALID_JSON`)
+before the generic no-replay stop. No path, identifier or raw exception is
+printed. Archive inventory and cleanup regressions run in repository CI.
