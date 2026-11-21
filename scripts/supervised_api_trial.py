@@ -158,7 +158,9 @@ def validate_activation(env, now=None):
     from datetime import datetime, timezone
     config = json.loads((Path(__file__).parent / 'supervised_trial_activation.json').read_text())
     now = now or datetime.now(timezone.utc)
-    need(now < datetime.fromisoformat(config['expiresAt']), 'single-trial authorization expired')
+    expiry = datetime.fromisoformat(config['expiresAt'])
+    need(now.utcoffset() is not None and expiry.utcoffset() is not None, 'trial clock unavailable')
+    need(now < expiry, 'single-trial authorization expired')
     for key, field in [('BATCH_PRIVATE_REF', 'privateCommit'), ('BATCH_PRIVATE_PATH', 'batchPath'),
                        ('BATCH_APPROVED_OUTER_SHA256', 'outerSha256')]:
         need(env.get(key) == config[field], 'not the one approved trial package')

@@ -248,6 +248,13 @@ class TrialTest(unittest.TestCase):
                 with self.assertRaisesRegex(InvalidBatch, '^trial coordinate envelope refused$'):
                     validate_trial_coordinates(report)
 
+    def test_activation_naive_clock_is_typed_refusal_not_implicit_local_timezone(self):
+        from datetime import datetime
+        from supervised_api_trial import validate_activation
+        from live_batch_input import InvalidBatch
+        with self.assertRaisesRegex(InvalidBatch, '^trial clock unavailable$'):
+            validate_activation({}, datetime(2026, 1, 1))
+
     def test_expiry_at_each_write_boundary_stops_without_replay(self):
         from datetime import datetime, timezone
         config = json.loads((Path(trial.__file__).parent / 'supervised_trial_activation.json').read_text())
