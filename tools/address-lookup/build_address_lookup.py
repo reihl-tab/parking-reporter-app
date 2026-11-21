@@ -30,6 +30,7 @@ Deps: python3 only. Network: Overpass + data.gov.il.
 import argparse
 import hashlib
 import json
+import math
 import sys
 import time
 import urllib.parse
@@ -159,7 +160,13 @@ def load_address_points():
             lat, lon = center.get("lat"), center.get("lon")
         if lat is None or lon is None:
             continue
-        points.add((round(float(lat), 6), round(float(lon), 6), house, street))
+        # Public input is still untrusted. Reject invalid coordinates before
+        # serializing, rather than emitting JSON NaN or accepting bool as 1.
+        if (type(lat) not in (int, float) or type(lon) not in (int, float)
+                or not -90 <= lat <= 90 or not -180 <= lon <= 180
+                or not math.isfinite(lat) or not math.isfinite(lon)):
+            raise ValueError("invalid source coordinate")
+        points.add((round(lat, 6), round(lon, 6), house, street))
     # Deterministic order: (street, house, lat, lon); tuples store
     # (lat, lon, house, street), so re-key for the sort.
     ordered = sorted(points, key=lambda p: (p[3], p[2], p[0], p[1]))

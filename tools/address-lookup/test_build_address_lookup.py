@@ -96,6 +96,14 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(points, [[31.78, 35.21, "5", "רחוב ב"],
                                   [31.781, 35.211, "7", "רחוב ב"]])
 
+    def test_invalid_source_coordinates_refuse(self):
+        for value in (True, "31.78", float('nan'), float('inf'), 91, 10**1000):
+            page=json.loads(json.dumps(OVERPASS_PAGE))
+            page['elements'][0]['lat']=value
+            builder.fetch=lambda *args, **kwargs: json.dumps(page).encode()
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                builder.load_address_points()
+
     def test_output_shape_and_notices(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp) / "addresses.json"
