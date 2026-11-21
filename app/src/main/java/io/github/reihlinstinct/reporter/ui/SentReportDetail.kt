@@ -19,5 +19,5 @@ internal fun sentReportDetail(record: ReportRecord, identifier: String, stateWri
     val date = stateWrittenAtMs?.takeIf { it > 0 }?.let {
         Instant.ofEpochMilli(it).atZone(ZoneId.of("Asia/Jerusalem")).format(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT))
     }
-    return SentReportDetail(identifier, date, draft?.subject?.let(categoryLabel)?.takeIf { it.isNotBlank() }, draft?.address?.takeIf { it.isNotBlank() })
+    return SentReportDetail(identifier, date, draft?.subject?.let { subject -> runCatching { categoryLabel(subject) }.getOrNull() }?.takeIf { it.isNotBlank() }, draft?.address?.takeIf { it.isNotBlank() })
 }

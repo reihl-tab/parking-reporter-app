@@ -36,6 +36,13 @@ class SentReportDetailTest {
         } finally { java.util.TimeZone.setDefault(previous) }
     }
 
+    @Test fun unavailableCategoryDoesNotHideExistingReceiptOrAddress() {
+        val detail = sentReportDetail(record(), "exact-city-id", null) { throw IllegalArgumentException("synthetic catalog unavailable") }
+        assertEquals("exact-city-id", detail.identifier)
+        assertEquals("addr 1", detail.address)
+        assertNull(detail.category)
+    }
+
     @Test fun unknownValuesAreNullSoTheirRowsAreLeftOut() {
         val d = sentReportDetail(record(address = ""), "2611-0000002", null) { null }
         assertNull(d.sentOn)
