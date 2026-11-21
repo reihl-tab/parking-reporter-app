@@ -89,7 +89,8 @@ class FixedCaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'input.zip'
             for subject in ('1144','1145','1068','1015','1137','unknown'):
-                report=dict(subjectCode=subject,plate='1234567',text='synthetic vehicle 1234567',
+                report=dict(reportId='synthetic',streetCode='1',streetName='synthetic',houseNumber='8',
+                    coordinateX=220000,coordinateY=630000,subjectCode=subject,plate='1234567',text='synthetic vehicle 1234567',
                     photos=[dict(path='photos/approved.jpg',sha256=sha(photo))])
                 raw=json.dumps(dict(report=report,originalSha256=sha(original),outgoingSha256=sha(photo))).encode()
                 with zipfile.ZipFile(path,'w') as z:
@@ -99,6 +100,21 @@ class FixedCaseTest(unittest.TestCase):
                     self.assertEqual(subject,validate_package(path,pin)[0]['report']['subjectCode'])
                 else:
                     with self.assertRaises(ValueError):validate_package(path,pin)
+
+    def test_vehicle_package_unknown_fields_refuse_even_when_digest_matches(self):
+        sha=lambda b:hashlib.sha256(b).hexdigest()
+        original, photo = b'synthetic original', b'\xff\xd8synthetic jpeg'
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'input.zip'
+            for code in ('1144', '1145', '1068'):
+                report=dict(reportId='synthetic',streetCode='1',streetName='synthetic',houseNumber='8',
+                    coordinateX=220000,coordinateY=630000,subjectCode=code,plate='1234567',text='synthetic 1234567',
+                    photos=[dict(path='photos/approved.jpg',sha256=sha(photo))],unexpected='not approved schema')
+                raw=json.dumps(dict(report=report,originalSha256=sha(original),outgoingSha256=sha(photo))).encode()
+                with zipfile.ZipFile(path,'w') as z:
+                    for name, data in [('trial.json',raw),('original.jpg',original),('photos/approved.jpg',photo)]: z.writestr(name,data)
+                with self.assertRaisesRegex(ValueError, 'case fields refused'):
+                    validate_package(path,dict(trialSha256=sha(raw),originalSha256=sha(original),outgoingSha256=sha(photo)))
 
     def test_abandoned_vehicle_still_requires_a_real_plate_in_text(self):
         original=b'synthetic original';photo=b'\xff\xd8synthetic jpeg'

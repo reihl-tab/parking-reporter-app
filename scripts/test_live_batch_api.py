@@ -44,6 +44,42 @@ class ApiBatchTest(unittest.TestCase):
 
         self.api = Api()
 
+    def test_preflight_cannot_mutate_effective_manifest_or_photo_binding(self):
+        expected = copy.deepcopy(self.manifest)
+        def preflight(reports):
+            reports[1]['photos'][0]['sha256'] = 'e'*64
+            reports[0]['reportId'] = 'changed'
+        self.api.preflight = preflight
+        run_api_batch(self.journal, self.manifest, self.api)
+        self.assertEqual(expected, self.manifest)
+        self.assertEqual('complete', self.journal.state('synthetic-a'))
+
+    def test_shared_manifest_mutation_refuses_before_reservation(self):
+        def preflight(reports): self.manifest['reports'][0]['textSha256'] = 'e'*64
+        self.api.preflight = preflight
+        with self.assertRaisesRegex(InvalidBatch, 'changed during preflight'):
+            run_api_batch(self.journal, self.manifest, self.api)
+        self.assertEqual(0, self.journal.db.execute('SELECT count(*) FROM reports').fetchone()[0])
+        self.assertEqual([], self.events)
+
+    def test_maximum_batch_and_photo_fanout_preserves_exact_write_counts(self):
+        from unittest.mock import Mock
+        manifest = dict(batchId='synthetic-scale', reports=[
+            dict(reportId='scale-'+str(i), textSha256=format(i+1,'064x'),
+                 photos=[dict(path='photos/'+str(i)+'-'+str(j)+'.jpg',sha256=format(1000+i*10+j,'064x')) for j in range(10)])
+            for i in range(50)])
+        api = Mock()
+        api.create.side_effect = lambda report: {'WebCaseIdInCRM':'case-'+report['reportId']}
+        api.attach.return_value = True
+        run_api_batch(self.journal,manifest,api)
+        self.assertEqual(1,api.preflight.call_count)
+        self.assertEqual(50,api.create.call_count)
+        self.assertEqual(500,api.attach.call_count)
+        self.assertTrue(all(self.journal.state(r['reportId'])=='complete' for r in manifest['reports']))
+        with self.assertRaises(InvalidBatch): run_api_batch(self.journal,manifest,api)
+        self.assertEqual(50,api.create.call_count)
+        self.assertEqual(500,api.attach.call_count)
+
     def test_two_reports_distinct_cases_zero_and_multiple_photos(self):
         run_api_batch(self.journal, self.manifest, self.api)
         self.assertEqual([('preflight',), ('create', 'synthetic-a'), ('create', 'synthetic-b'),

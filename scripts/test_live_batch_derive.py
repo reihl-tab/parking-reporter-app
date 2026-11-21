@@ -51,6 +51,27 @@ class DeriveTest(unittest.TestCase):
             for name, data in self.files.items(): z.writestr(name, data)
         return validate_zip(p, hashlib.sha256(p.read_bytes()).hexdigest(), set(self.policy), hashlib.sha256(a).hexdigest(), topic_policy=self.policy)
 
+    def test_huge_author_coordinates_refuse_before_float_conversion(self):
+        for with_address in (False, True):
+            for field in ('latitude', 'longitude'):
+                for sign in (-1, 1):
+                    original = copy.deepcopy(self.m)
+                    r = self.m['reports'][0]
+                    if not with_address: r.pop('address', None)
+                    r.update(latitude=SYNTHETIC_LAT, longitude=SYNTHETIC_LON)
+                    r[field] = sign * 10**400
+                    with self.assertRaises(InvalidBatch): self.read()
+                    self.m = original
+
+    def test_direct_author_boundary_rejects_shapes_without_final_validator(self):
+        from live_batch_derive import derive_manifest
+        directory = copy.deepcopy(self.directory)
+        for value in (None, [], {}, {'reports': None}, {'reports': [None]},
+                      {'reports': [{}]}, {'reports': [dict(self.m['reports'][0], surprise=True)]}):
+            with self.subTest(value=value), self.assertRaises(InvalidBatch):
+                derive_manifest(value, self.files, directory, set(self.policy), self.policy)
+        self.assertEqual(directory, self.directory)
+
     def test_direct_derivation_boundary_refuses_malformed_dependencies(self):
         from live_batch_derive import derive_manifest
         from live_batch_input import InvalidBatch

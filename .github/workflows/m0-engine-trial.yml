@@ -7,6 +7,10 @@ on:
         required: true
         type: choice
         options: [login-only, submit]
+      approved_photo_sha256:
+        description: 'sha256 of the exact approved original photo (submit only)'
+        required: false
+        default: ''
       approved_sha256:
         description: 'sha256 of the exact owner-approved Hebrew text (submit phase only)'
         required: false
@@ -24,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v5
@@ -106,7 +110,7 @@ jobs:
     timeout-minutes: 20
     environment: m0-trial-submit
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v5
@@ -142,6 +146,7 @@ jobs:
           TRIAL_STREET_LOOKUP_JSON: ${{ secrets.TRIAL_STREET_LOOKUP_JSON }}
           TRIAL_DATA_KEY: ${{ secrets.TRIAL_DATA_KEY }}
           TRIAL_APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+          TRIAL_APPROVED_PHOTO_SHA256: ${{ inputs.approved_photo_sha256 }}
         run: bash scripts/trial_submit_preflight.sh
       - name: Bring up owner VPN before any municipal call
         env:
@@ -163,10 +168,12 @@ jobs:
       - name: Decrypt trial photo
         env:
           TRIAL_DATA_KEY: ${{ secrets.TRIAL_DATA_KEY }}
+          TRIAL_APPROVED_PHOTO_SHA256: ${{ inputs.approved_photo_sha256 }}
         run: |
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
             -in trial/trial-photo.jpg.enc -out /tmp/trial-original.jpg -pass env:TRIAL_DATA_KEY
           test -s /tmp/trial-original.jpg
+          printf '%s  %s\n' "$TRIAL_APPROVED_PHOTO_SHA256" /tmp/trial-original.jpg | sha256sum --check --status
       - name: Engine trial (single attempt, submit phase)
         env:
           J106_LIVE_TRIAL: submit
@@ -180,6 +187,7 @@ jobs:
           REPORTER_EMAIL: ${{ secrets.REPORTER_EMAIL }}
           TRIAL_APPROVED_TEXT: ${{ secrets.TRIAL_APPROVED_TEXT }}
           TRIAL_APPROVED_SHA256: ${{ inputs.approved_sha256 }}
+          TRIAL_APPROVED_PHOTO_SHA256: ${{ inputs.approved_photo_sha256 }}
           TRIAL_SUBJECT: ${{ secrets.TRIAL_SUBJECT }}
           TRIAL_PLATE: ${{ secrets.TRIAL_PLATE }}
           TRIAL_ADDRESS: ${{ secrets.TRIAL_ADDRESS }}

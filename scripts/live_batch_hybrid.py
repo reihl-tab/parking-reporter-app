@@ -65,10 +65,14 @@ class BridgeAdapter:
             raise InvalidBatch('private bridge operation failed; reconcile before continuing') from None
 
     def preflight(self, reports):
+        # Only the fixed read-only operation vocabulary is available here.
+        def readonly(operation, **payload):
+            need(operation in {'prepare', 'login'}, 'write operation refused during preflight')
+            return self.request(operation, **payload)
         # Payload/address validation for ALL reports precedes any Login or write.
         for report in reports:
-            self.request('prepare', report=report)
-        self.request('login')  # Read-only login before durable per-case intent.
+            readonly('prepare', report=report)
+        readonly('login')  # Read-only login before durable per-case intent.
 
     def create(self, report):
         self.case = self.request('create', report=report)['case']

@@ -137,6 +137,21 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(1, reading.call_count)
         self.assertEqual(17, reading.call_args.args[1])
 
+    def test_diagnostic_read_bound_is_independent_of_prechecked_size(self):
+        marker = self.root / 'qemu-version.txt'
+        marker.write_bytes(b'x'*100)
+        actual_fstat = m.os.fstat
+        from types import SimpleNamespace
+        def underestimated(fd):
+            actual = actual_fstat(fd)
+            return SimpleNamespace(st_mode=actual.st_mode, st_size=1)
+        real_read = m.os.read
+        with patch.object(m.os, 'fstat', side_effect=underestimated), patch.object(m.os, 'read', wraps=real_read) as reading:
+            self.assertEqual('over_16_bytes', m.diagnose_qemu_version(marker))
+        reading.assert_called_once()
+        self.assertEqual(17, reading.call_args.args[1])
+        self.assertEqual(100, marker.stat().st_size)
+
     def test_observed_qemu_marker_passes_without_deleting_or_changing_it(self):
         marker = self.root / 'qemu-version.txt'
         marker.write_bytes(b'2')

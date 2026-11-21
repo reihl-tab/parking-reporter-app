@@ -184,6 +184,55 @@ class BatchTest(unittest.TestCase):
             v = cases(); trial = json.loads(v[0]['trial']); trial['report'][field]=value; v[0]=pack(trial)
             with self.assertRaises(ValueError): prepare(v)
 
+    def test_production_claim_conflict_at_first_save_keeps_prior_holds(self):
+        from supervised_api_trial import PrivateTrialClaim
+        from unittest.mock import patch
+        import io
+        import urllib.error
+        h = Harness()
+        acknowledged = []
+        class Opener:
+            def open(self, request, timeout):
+                if acknowledged:
+                    raise urllib.error.HTTPError(request.full_url, 409, 'synthetic conflict', {}, None)
+                # This is the real claim save and blob acknowledgement algorithm.
+                blob = b'synthetic encrypted record'
+                sha = hashlib.sha1(b'blob ' + str(len(blob)).encode() + b'\x00' + blob).hexdigest()
+                acknowledged.append(json.loads(request.data))
+                return io.BytesIO(json.dumps({'content': {'sha': sha}}).encode())
+        objects = []
+        def factory(identity):
+            claim = PrivateTrialClaim(identity, 'synthetic-token', b'x'*32, Opener())
+            objects.append(claim)
+            return claim
+        with patch('supervised_api_trial.encrypt_record', return_value=b'synthetic encrypted record'):
+            with self.assertRaises(ValueError):
+                run(cases(), api=h, claim_factory=factory, reconcile=h.reconcile,
+                    guard=h.guard, run_id='synthetic-run')
+        self.assertEqual(h.create_count, 0)
+        self.assertEqual(len(objects), 2)
+        self.assertIsNotNone(objects[0].revision)
+        self.assertTrue(objects[1].poisoned)
+        self.assertNotIn('sha', acknowledged[0])
+
+    def test_claim_boundary_report_mutation_refuses_before_create(self):
+        h = Harness()
+        class Claim:
+            def save(self, record):
+                if record['state'] == 'creating': record['report']['text'] = 'changed at claim boundary'
+        with self.assertRaisesRegex(ValueError, 'reserved report mutated'):
+            run(cases(), api=h, claim_factory=lambda _: Claim(), reconcile=h.reconcile,
+                guard=h.guard, run_id='synthetic-run')
+        self.assertEqual(h.create_count, 0)
+
+    def test_later_distinct_observation_same_plate_and_address_is_not_silently_merged(self):
+        # Incident equivalence needs explicit policy, not plate/address alone.
+        h = Harness()
+        result = h.run()
+        self.assertEqual(len(result), 3)
+        self.assertEqual(len({r['report']['plate'] for r in result}), 1)
+        self.assertEqual(len({r['report']['houseNumber'] for r in result}), 1)
+
     def test_preflight_mutation_cannot_change_frozen_approved_case(self):
         class Mutating(Harness):
             def preflight(self, reports):

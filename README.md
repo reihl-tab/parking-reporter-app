@@ -67,3 +67,9 @@ all main source, debug source, root build inputs, resources, strings, instrument
 pin the current path filter; it is not blanket coverage of every possible UI
 change. Weekly/manual runs also exist. Normal font is the demo default;
 compact 200% is an accessibility stress check. See the workflow for exact globs.
+
+### Dependency-cache entry lifecycle (#708)
+An exact-key cache hit skips publication. A workflow-task edit alone cannot
+refresh an existing entry. When dependency graph coverage expands, review an
+intentional cache key-version change; never broaden restore prefixes. The cap
+remains 768 MiB, modules-2 only, with symlink refusal and strict bridge verification.

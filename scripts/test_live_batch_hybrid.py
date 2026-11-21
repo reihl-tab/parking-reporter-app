@@ -29,6 +29,23 @@ class HybridTest(unittest.TestCase):
                 parent.events.append(('attach', self.lane)); return True
         self.ui, self.direct = Adapter('ui'), Adapter('direct')
 
+    def test_real_bridge_preflight_uses_only_prepare_then_one_login(self):
+        from live_batch_hybrid import BridgeAdapter
+        from unittest.mock import Mock
+        bridge = object.__new__(BridgeAdapter)
+        bridge.request = Mock(return_value={'success': True})
+        bridge.preflight(self.m['reports'])
+        self.assertEqual(['prepare', 'prepare', 'login'], [c.args[0] for c in bridge.request.call_args_list])
+        self.assertEqual(self.m['reports'], [c.kwargs['report'] for c in bridge.request.call_args_list[:-1]])
+
+    def test_prepare_refusal_prevents_login_and_any_write_operation(self):
+        from live_batch_hybrid import BridgeAdapter
+        from unittest.mock import Mock
+        bridge = object.__new__(BridgeAdapter)
+        bridge.request = Mock(side_effect=InvalidBatch('synthetic prepare refusal'))
+        with self.assertRaises(InvalidBatch): bridge.preflight(self.m['reports'])
+        self.assertEqual(['prepare'], [c.args[0] for c in bridge.request.call_args_list])
+
     def test_hybrid_order_and_zero_photo(self):
         run_hybrid(self.j, self.m, ['a'], self.direct, self.ui)
         self.assertEqual(self.events, [('preflight','ui'), ('preflight','direct'), ('create','ui'), ('create','direct'), ('attach','direct')])

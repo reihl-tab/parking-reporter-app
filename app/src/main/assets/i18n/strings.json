@@ -2812,6 +2812,30 @@
       "ru": "Сохранённые данные удалены. Нужный район загрузится при следующем запросе адреса.",
       "am": "የተቀመጠ ውሂብ ተሰርዟል። የሚፈለገው ክልል በሚቀጥለው የአድራሻ ጥያቄ ይጫናል።",
       "fr": "Données enregistrées supprimées. La région nécessaire sera chargée à la prochaine recherche d'adresse."
+    },
+    "review.edit.geocode_note.p1": {
+      "he": "קובצי הכתובות יורדו מ-GitHub.",
+      "en": "Address files are downloaded from GitHub.",
+      "ar": "تُنزل ملفات العناوين من GitHub.",
+      "ru": "Файлы адресов загружаются с GitHub.",
+      "am": "የአድራሻ ፋይሎች ከGitHub ይወርዳሉ።",
+      "fr": "Les fichiers d'adresses sont téléchargés depuis GitHub."
+    },
+    "review.edit.geocode_note.p2": {
+      "he": "מזהי האזורים מעידים על האזור המשוער של התמונה, ו-GitHub רואה גם את כתובת ה-IP שלך.",
+      "en": "Region IDs reveal the approximate area of the photo, and GitHub also sees your IP address.",
+      "ar": "تكشف معرّفات المناطق المنطقة التقريبية للصورة، ويرى GitHub أيضًا عنوان IP الخاص بك.",
+      "ru": "Идентификаторы районов раскрывают примерный район снимка, а GitHub также видит ваш IP-адрес.",
+      "am": "የአካባቢ መለያዎች የፎቶውን ግምታዊ አካባቢ ያሳያሉ፣ GitHub የIP አድራሻዎንም ያያል።",
+      "fr": "Les identifiants de zones révèlent la zone approximative de la photo, et GitHub voit aussi votre adresse IP."
+    },
+    "review.edit.geocode_note.p3": {
+      "he": "לא נשלחים קואורדינטות מדויקות, כתובת שהקלדת או פרטי מדווח.",
+      "en": "Exact coordinates, the address you typed and reporter details are not sent.",
+      "ar": "لا تُرسل الإحداثيات الدقيقة أو العنوان الذي كتبته أو بيانات المُبلّغ.",
+      "ru": "Точные координаты, введённый адрес и данные заявителя не отправляются.",
+      "am": "ትክክለኛ መጋጠሚያዎች፣ የጻፉት አድራሻ እና የሪፖርት አቅራቢው ዝርዝሮች አይላኩም።",
+      "fr": "Les coordonnées exactes, l'adresse saisie et les informations du déclarant ne sont pas envoyées."
     }
   }
 }

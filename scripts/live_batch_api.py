@@ -4,6 +4,8 @@ The caller supplies a validated effective manifest, an authorized API port and
 an acknowledged durable journal. Production workflow wiring/activation is separate.
 """
 import re
+import copy
+import json
 
 from live_batch_input import need
 
@@ -40,7 +42,10 @@ def run_api_batch(journal, manifest, api):
                  photo['sha256'] not in hashes and photo['sha256'] not in all_photos, 'invalid or duplicate API photo identity')
             hashes.add(photo['sha256'])
             all_photos.add(photo['sha256'])
-    api.preflight(reports)
+    frozen = json.dumps(manifest, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    api.preflight(copy.deepcopy(reports))
+    need(json.dumps(manifest, sort_keys=True, separators=(',', ':'), allow_nan=False) == frozen,
+         'API manifest changed during preflight')
     journal.reserve(manifest)
     for report in reports:
         report_id = report['reportId']

@@ -18,6 +18,7 @@ on:
       - 'scripts/emulator_preflight.py'
       # Compose can live outside ui/ (assistant settings, activities, etc.).
       - 'app/src/main/java/**'
+      - 'app/src/main/kotlin/**'
       - 'app/src/main/AndroidManifest.xml'
       - 'app/build.gradle.kts'
       - 'app/src/main/java/**/ui/**'
