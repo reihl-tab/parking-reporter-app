@@ -201,6 +201,20 @@ class TrialTest(unittest.TestCase):
             self.assertTrue(claim.poisoned)
             with self.assertRaises(ValueError): claim.save({'state': 'creating'})
 
+    def test_remote_acceptance_followed_by_timeout_is_poisoned_and_never_replayed(self):
+        from supervised_api_trial import PrivateTrialClaim
+        accepted = []
+        class AcceptedThenTimeout:
+            def open(self, request, **kwargs):
+                accepted.append(request.data)
+                raise TimeoutError('synthetic transport loss after server acceptance')
+        claim = PrivateTrialClaim('a' * 64, 'synthetic-token', b'synthetic-password', AcceptedThenTimeout())
+        for state in ('creating', 'creating', 'reserved'):
+            with self.assertRaises(ValueError): claim.save({'state': state})
+        self.assertEqual(1, len(accepted))
+        self.assertTrue(claim.poisoned)
+        self.assertIsNone(claim.revision)
+
     def test_activation_refuses_wrong_package_expiry_and_coordinate_envelope(self):
         from datetime import datetime, timezone
         config = json.loads((Path(trial.__file__).parent / 'supervised_trial_activation.json').read_text())
