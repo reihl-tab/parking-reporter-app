@@ -176,3 +176,8 @@ Batch scope remains sidewalk topic 1145 only, one outgoing JPEG per case. The
 single-case lane's 1144/1068 support does not widen this worker or justify mapping
 a non-sidewalk report to 1145. All cases still require exact approved inputs,
 current history reconciliation and explicit execution authority.
+
+History metadata refusals emit only fixed reason tokens (`BYTE_LIMIT`,
+`ENTRY_LIMIT`, `TRUNCATED`, `INVALID_SHAPE`, `EMPTY_TREE`, `INVALID_JSON`)
+before the generic no-replay stop. No path, identifier or raw exception is
+printed. Archive inventory and cleanup regressions run in repository CI.

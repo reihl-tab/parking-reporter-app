@@ -17,8 +17,10 @@ field in a package, green tests alone, or the source's own claims.
 
 For an explicit source under the default `current` policy, defense in depth
 requires the selected source to contain current main (zero commits behind,
-matching merge base) and the exact source's `Independent review gate` status to be success. That status alone is
-not a separate security identity from other workflows, as the trusted-base gate
+matching merge base). Both explicit-source policies, `current` and
+`pinned-known-good`, require the exact source's `Independent review gate` status
+to be success. Only blank-source current-main bypasses this additional status
+check. That status alone is not a separate security identity from other workflows, as the trusted-base gate
 itself documents. No auto-selection or auto-merge is added. If main moves beyond
 the selected source, refresh it and obtain fresh CI/review. This avoids executing
 an older source tree while claiming tests of its merge with newer main.
@@ -84,8 +86,11 @@ operation, so this lane does not add a repository-write permission to CI.
 Only the verified owner account may dispatch. There are no PR, fork or
 pull_request_target triggers in this workflow. Fork authors and accounts
 without write access cannot create these branches in the owner's repository
-or receive its secrets. The source must equal already-checked main, not a
-modified branch with a similar name. The private claim token is confined to
+or receive its secrets. The source must satisfy the selected policy:
+blank-source exact current main,
+explicit current-source ancestry, or the documented immutable known-good pin.
+Both explicit-source policies still require the exact-head review gate.
+The private claim token is confined to
 the fixed private repository and is not passed to the municipal child process.
 
 A collaborator who already has repository write access is a trusted GitHub
@@ -120,8 +125,8 @@ All the normal incident pins, writer fence, six-hour approval expiry, private
 claim/receipt checks and no-replay cleanup still apply. No code merge, Android
 rebuild or main-ancestry refresh is needed for that filing. The policy reads
 neither main nor a comparison with main, so main advancing to broken code does
-not invalidate the fixed snapshot. It still verifies current CI and review
-evidence on the selected fixed source; it is not an offline or city-outage
+not invalidate the fixed snapshot. It still requires the successful exact-head `Independent review gate` status
+and current technical CI evidence on the selected fixed source; it is not an offline or city-outage
 workaround. Never substitute an arbitrary tag or SHA.
 
 The default `source_policy=current` keeps all previous source rules, including

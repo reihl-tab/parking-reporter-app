@@ -155,4 +155,21 @@ class HistoryReadinessTest(unittest.TestCase):
                      dict(truncated=False,tree=[{}]*50001),dict(truncated=False,tree={}),[],{}]:
             with self.subTest(shape=type(tree).__name__),self.assertRaises(ValueError):self.parse(json.dumps(tree).encode())
 
+    def test_refusals_emit_only_fixed_identifier_free_reason_tokens(self):
+        import contextlib, io, json
+        canary='private-path-identity-canary'
+        cases=[(b' '*(8*1024*1024+1),'BYTE_LIMIT'),
+               (json.dumps(dict(truncated=True,tree=[dict(path=canary)])).encode(),'TRUNCATED'),
+               (json.dumps(dict(truncated=False,tree=[{}]*50001)).encode(),'ENTRY_LIMIT'),
+               (json.dumps(dict(truncated=False,tree=[])).encode(),'EMPTY_TREE'),
+               (json.dumps(dict(truncated=False,tree=canary)).encode(),'INVALID_SHAPE'),
+               (('{'+canary).encode(),'INVALID_JSON')]
+        for raw,token in cases:
+            out=io.StringIO()
+            with self.subTest(reason=token),contextlib.redirect_stdout(out),self.assertRaises(ValueError) as error:
+                w.bounded_history_tree(raw)
+            self.assertEqual(out.getvalue(),'APPROVED_BATCH_HISTORY_REFUSED reason='+token+'\n')
+            self.assertNotIn(canary,str(error.exception))
+            self.assertNotIn(canary,out.getvalue())
+
 if __name__=='__main__':unittest.main()

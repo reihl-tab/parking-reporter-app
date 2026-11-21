@@ -70,12 +70,21 @@ def private_heads(env):
 
 
 def bounded_history_tree(raw):
-    """Count-only readiness signal, never raw paths, IDs, responses or secrets."""
-    need(len(raw) <= 8*1024*1024, 'history tree too large')
-    tree = json.loads(raw)
-    need(isinstance(tree, dict) and tree.get('truncated') is False and
-         isinstance(tree.get('tree'), list) and 0 < len(tree['tree']) <= 50000,
-         'history tree incomplete')
+    """Count-only readiness signal and fixed refusal tokens, never private input."""
+    def refuse(token):
+        print('APPROVED_BATCH_HISTORY_REFUSED reason=' + token)
+        raise ValueError('history metadata refused')
+    if len(raw) > 8*1024*1024: refuse('BYTE_LIMIT')
+    try:
+        tree = json.loads(raw)
+    except (ValueError, UnicodeError):
+        refuse('INVALID_JSON')
+    if not isinstance(tree, dict): refuse('INVALID_SHAPE')
+    if tree.get('truncated') is True: refuse('TRUNCATED')
+    if tree.get('truncated') is not False or not isinstance(tree.get('tree'), list):
+        refuse('INVALID_SHAPE')
+    if not tree['tree']: refuse('EMPTY_TREE')
+    if len(tree['tree']) > 50000: refuse('ENTRY_LIMIT')
     print('APPROVED_BATCH_HISTORY_METADATA bytes=' + str(len(raw)) +
           ' entries=' + str(len(tree['tree'])) + ' maxBytes=8388608 maxEntries=50000')
     return tree
