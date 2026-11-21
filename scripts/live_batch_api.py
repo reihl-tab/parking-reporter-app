@@ -46,13 +46,17 @@ def run_api_batch(journal, manifest, api):
     api.preflight(copy.deepcopy(reports))
     need(json.dumps(manifest, sort_keys=True, separators=(',', ':'), allow_nan=False) == frozen,
          'API manifest changed during preflight')
-    journal.reserve(manifest)
+    # Freeze the effect plan after validation; ports receive disposable copies.
+    # These are trusted-code boundaries, not a sandbox for arbitrary adapters.
+    manifest = copy.deepcopy(manifest)
+    reports = manifest['reports']
+    journal.reserve(copy.deepcopy(manifest))
     for report in reports:
         report_id = report['reportId']
         journal.begin_create(report_id)
-        case = api.create(report)
-        journal.record_case(report_id, case)
+        case = copy.deepcopy(api.create(copy.deepcopy(report)))
+        journal.record_case(report_id, copy.deepcopy(case))
         for photo in report['photos']:
             journal.begin_attachment(report_id, photo['sha256'])
-            need(api.attach(case, report, photo) is True, 'attachment result not confirmed')
+            need(api.attach(copy.deepcopy(case), copy.deepcopy(report), copy.deepcopy(photo)) is True, 'attachment result not confirmed')
             journal.record_attachment(report_id, photo['sha256'])

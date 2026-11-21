@@ -62,6 +62,40 @@ class ApiBatchTest(unittest.TestCase):
         self.assertEqual(0, self.journal.db.execute('SELECT count(*) FROM reports').fetchone()[0])
         self.assertEqual([], self.events)
 
+    def test_every_port_receives_disposable_plan_and_case_copies(self):
+        expected = copy.deepcopy(self.manifest)
+        reserve, create, attach, record = (self.journal.reserve, self.api.create,
+                                          self.api.attach, self.journal.record_case)
+        returned_cases = []
+        def mutate_reserve(manifest):
+            reserve(manifest)
+            manifest['reports'].clear()
+            # Caller-owned references cannot edit the now-frozen plan either.
+            self.manifest['reports'][1]['photos'].clear()
+        def mutate_create(report):
+            case = create(report)
+            returned_cases.append(case)
+            report['photos'].clear()
+            report['reportId'] = 'changed'
+            return case
+        def mutate_record(rid, case):
+            record(rid, case)
+            case['WebCaseIdInCRM'] = 'changed-by-journal'
+        def mutate_attach(case, report, photo):
+            result = attach(case, report, photo)
+            case['WebCaseIdInCRM'] = 'changed-by-attach'
+            returned_cases[-1]['WebCaseIdInCRM'] = 'changed-retained-result'
+            report['photos'].clear()
+            photo['sha256'] = 'e' * 64
+            return result
+        self.journal.reserve, self.api.create = mutate_reserve, mutate_create
+        self.journal.record_case, self.api.attach = mutate_record, mutate_attach
+        run_api_batch(self.journal, self.manifest, self.api)
+        self.assertEqual(2, sum(e[0] == 'create' for e in self.events))
+        self.assertEqual([p['sha256'] for p in expected['reports'][1]['photos']],
+                         [e[2] for e in self.events if e[0] == 'attach'])
+        self.assertEqual('complete', self.journal.state('synthetic-b'))
+
     def test_maximum_batch_and_photo_fanout_preserves_exact_write_counts(self):
         from unittest.mock import Mock
         manifest = dict(batchId='synthetic-scale', reports=[
