@@ -68,4 +68,19 @@ class ResponseDiagnosticsTest {
         assertFalse(ResponseDiagnostics.redactBody("""{"echo":"x1x"}""", listOf("1")).contains("x1x"))
     }
 
+    @Test fun shortDiscoveredSecretsUseExactLeafPolicyButExplicitSecretsStayGlobal() {
+        // Compatibility policy: discovered 1..3-character values redact exact
+        // leaves everywhere, not arbitrary substrings of unrelated diagnostics.
+        for (short in listOf("x", "xy", "xyz")) {
+            val raw = org.json.JSONObject().put("Token", short).put("exact", short)
+                .put("embedded", "before-" + short + "-after").toString()
+            val discovered = org.json.JSONObject(ResponseDiagnostics.redactBody(raw, emptyList()))
+            assertEquals("[REDACTED]", discovered.getString("Token"))
+            assertEquals("[REDACTED]", discovered.getString("exact"))
+            assertEquals("before-" + short + "-after", discovered.getString("embedded"))
+            val explicit = org.json.JSONObject(ResponseDiagnostics.redactBody(raw, listOf(short)))
+            assertEquals("before-[REDACTED]-after", explicit.getString("embedded"))
+        }
+    }
+
 }

@@ -12,7 +12,7 @@ rather than counting the earlier implementation again.
 
 | Issue | New work | Remaining acceptance |
 | --- | --- | --- |
-| #233 | Short string sensitive values use exact-echo matching; explicit credentials still use global removal | Independent privacy review |
+| #233 | Short discovered sensitive values use global exact-leaf matching, not embedded substring removal; explicit credentials still use global substring removal | Independent privacy review |
 | #240 | OCR boundary detects spaced logging and an unrelated bound masking an unbounded return | Independent non-token dataflow review remains necessary |
 | #358 | Clock regression expires both process-private rotation holders | Full process-death policy is unchanged |
 | #105 | Empty normalized aliases cannot make unrelated queries match | Real-device/UI acceptance remains separate |
@@ -20,7 +20,7 @@ rather than counting the earlier implementation again.
 | #234 | Legacy invalid ID blocks save after an unrelated edit or blanking until explicitly repaired | Instrumented execution |
 | #244 | Passport delete confirmation waits for authenticated host callback, with cancel/no-save checks | First-send disclosure/revision integration remains open |
 | #362 | Controlled selection switches radio semantics exactly once, with no callback on restored state | Actual TalkBack reading order/utterance evidence remains open |
-| #355 | Vertical corner silhouettes supplement side/bottom tag contour checks | Device raster execution and actual TalkBack remain open |
+| #355 | Vertical interior-column silhouettes supplement side/bottom tag contour checks; corner geometry is not proven | Device raster execution and actual TalkBack remain open |
 | #397 | Repeated identical pending snapshots retain one line and one polite region | This does not measure TalkBack announcements |
 | #391 | Eight-digit plates join seven-digit theme/font screenshot grid | Pixel inspection at both display profiles remains required |
 | #359 | Keyboard-open review actions gain optional double-font test | Landscape and full review-through-shell coverage remain open |
@@ -50,3 +50,12 @@ that extended matrix. No new producer/benchmark/live run is authorized here.
 README links this scope record, and CHANGELOG distinguishes preparation from
 verified device evidence. No user-facing translation or municipal wording is
 changed. Wiki behavior is unchanged, so no separate Wiki edit is needed.
+
+## Independent review delta
+
+The first full review at `3919e70` found no blocking production defect. The delta
+adds the missing offline-engine decoy-bound mutation test, pins the existing
+short-secret diagnostic policy, corrects the icon probe description to interior
+columns, and moves this batch note out of the historical 0.4.0 release. Exact-head
+CI and same-reviewer delta review remain required. Actual corners, TalkBack and
+the extended keyboard matrix are still not claimed.
