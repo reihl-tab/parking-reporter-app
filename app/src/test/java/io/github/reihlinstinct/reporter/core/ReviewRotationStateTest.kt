@@ -123,4 +123,19 @@ class ReviewRotationStateTest {
         val plain = ReviewRotationState.take(initial)!!
         assertFalse(plain.editing); assertFalse(plain.confirmExit); assertTrue(plain.plates.isEmpty()); assertNull(plain.manualResult)
     }
+
+    @Test fun clockResetRefusesBothPrivateHoldersInsteadOfExtendingRetention() {
+        var now = 10_000L
+        ReviewRotationState.clock = { now }
+        val initial = draft("clock-reset")
+        ReviewRotationState.hold(held(initial, initial))
+        ReviewRotationState.holdShell(ReviewRotationState.Shell(initial, null, 8L))
+        now = 9_999L
+        assertNull(ReviewRotationState.take(initial))
+        assertNull(ReviewRotationState.takeShell())
+        now = 10_000L
+        assertNull(ReviewRotationState.take(initial))
+        assertNull(ReviewRotationState.takeShell())
+    }
+
 }
