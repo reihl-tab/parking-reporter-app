@@ -156,3 +156,13 @@ reconcile evidence before artifact expiry when an incident is held. Cleanup remo
 plaintext staging/tar only, never ciphertext or private claims. Upload failure must
 not trigger a municipal retry. rm/shred on ephemeral storage does not promise
 physical secure erasure or removal of host/provider snapshots.
+
+## Why the cleanup paths remain layered (#631)
+Immediate deletion removes the plaintext tar as soon as a nonempty encrypted
+archive exists. The shell EXIT trap covers tar, encryption and size-check
+failures. The later always-cleanup step covers a failed evidence step on the
+same still-running runner. None covers host loss or SIGKILL. These are distinct
+failure windows, so removing one as redundant would reduce coverage. Offline
+fault injection executes the production evidence shell block with fake tar and
+encryption commands at each boundary, proving plaintext removal and preservation
+of successful ciphertext without creating or decrypting private evidence.
