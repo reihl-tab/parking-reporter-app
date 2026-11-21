@@ -301,4 +301,22 @@ class RegistryReviewTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText(line, substring = true).fetchSemanticsNodes().isEmpty() }
     }
 
+
+    @Test fun identicalPendingSnapshotsKeepOneLiveRegionAndOnePendingLine() {
+        var publish: ((RegistrySnapshot) -> Unit)? = null
+        val vehicle = snapshot(DisabilityTagType.TRIANGLE).vehicle
+        val partial = RegistrySnapshot(null, vehicle, Instant.parse("2026-11-12T05:00:00Z"))
+        val lookup: RegistryLookup = { _, emit -> publish = emit; emit(partial); awaitCancellation() }
+        compose.setContent { AppTheme { RegistryStatus("1234567", lookup) } }
+        val pending = "בודק תג חניה לנכה..."
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(pending).fetchSemanticsNodes().isNotEmpty() }
+        repeat(3) { compose.runOnIdle { publish!!.invoke(partial) } }
+        compose.onAllNodesWithText(pending).assertCountEquals(1)
+        compose.onAllNodes(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.LiveRegion,
+            androidx.compose.ui.semantics.LiveRegionMode.Polite)).assertCountEquals(1)
+        screenshot("registry-identical-pending-once.png")
+        // Structural no-duplicate proof, not a claim about actual TalkBack speech.
+    }
+
 }
