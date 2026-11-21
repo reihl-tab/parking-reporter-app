@@ -140,3 +140,10 @@ class PreflightSummaryTest(unittest.TestCase):
             self.assertEqual('1\n', (directory / 'preflight.rc').read_text())
             self.assertEqual('diagnostics', (directory / 'preflight-window.txt').read_text())
             self.assertEqual('diagnostics', (directory / 'preflight-processes.txt').read_text())
+
+class RuntimeDefaultsTest(unittest.TestCase):
+    def test_probe_and_recover_defaults_resolve_at_call_time(self):
+        with patch.object(m,'probe',return_value='ANR') as probe, patch.object(m,'recover',side_effect=RuntimeError('synthetic')) as recover:
+            self.assertEqual(1,m.gate(pause=lambda _:None))
+        probe.assert_called_once_with()
+        recover.assert_called_once_with()

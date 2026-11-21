@@ -57,7 +57,12 @@ def recover():
     raise RuntimeError('recovery boot timed out')
 
 
-def gate(check=probe, reboot=recover, pause=time.sleep):
+def gate(check=None, reboot=None, pause=None):
+    # Resolve injectable defaults at call time so real main-path fault tests do
+    # not silently exercise stale function objects captured during import.
+    check = probe if check is None else check
+    reboot = recover if reboot is None else reboot
+    pause = time.sleep if pause is None else pause
     # Two stable observations before allowing UI tests. A single recovery only.
     for attempt in range(2):
         reason = None
