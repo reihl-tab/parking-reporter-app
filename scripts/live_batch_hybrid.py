@@ -4,6 +4,7 @@ The UI adapter must expose create/attach at the same boundaries as the direct
 adapter. Calling an old all-in-one workflow is not compatible with this port.
 """
 import json
+import copy
 import subprocess
 import select
 import os
@@ -119,10 +120,14 @@ def run_hybrid(journal, manifest, ui_report_ids, direct, ui):
     lanes = partition(manifest, ui_report_ids)
     need(ui is not None, 'UI boundary adapter not implemented; no live writes')
     need(direct is not None, 'direct boundary adapter unavailable')
+    expected = json.dumps(manifest, sort_keys=True, separators=(',', ':'), allow_nan=False)
     for lane, adapter in [('ui', ui), ('direct', direct)]:
         selected = [r for r in manifest['reports'] if lanes[r['reportId']] == lane]
         if selected:
-            adapter.preflight(selected)
+            adapter.preflight(copy.deepcopy(selected))
+    need(json.dumps(manifest, sort_keys=True, separators=(',', ':'), allow_nan=False) == expected,
+         'hybrid manifest changed during preflight')
+    manifest = copy.deepcopy(manifest)
     journal.reserve(manifest)  # Durable whole batch before first write.
     for report in manifest['reports']:
         adapter = ui if lanes[report['reportId']] == 'ui' else direct

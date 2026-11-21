@@ -117,4 +117,19 @@ class HybridTest(unittest.TestCase):
         self.assertNotIn('CreateCase', prep)
 
 
+    def test_preflight_receives_private_copy_and_cannot_change_approved_batch(self):
+        expected = copy.deepcopy(self.m)
+        self.ui.preflight = lambda reports: reports[0].update(textSha256='e' * 64)
+        run_hybrid(self.j, self.m, ['a'], self.direct, self.ui)
+        self.assertEqual(expected, self.m)
+        self.assertEqual('complete', self.j.state('a'))
+
+    def test_shared_manifest_change_during_preflight_prevents_reservation(self):
+        self.ui.preflight = lambda reports: self.m['reports'][0].update(textSha256='e' * 64)
+        with self.assertRaisesRegex(InvalidBatch, 'changed during preflight'):
+            run_hybrid(self.j, self.m, ['a'], self.direct, self.ui)
+        self.assertEqual(0, self.j.db.execute('SELECT count(*) FROM reports').fetchone()[0])
+        self.assertFalse(any(e[0] in ('create', 'attach') for e in self.events))
+
+
 if __name__ == '__main__': unittest.main()
