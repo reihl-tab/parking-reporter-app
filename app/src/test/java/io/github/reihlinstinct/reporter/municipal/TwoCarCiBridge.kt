@@ -108,7 +108,8 @@ class TwoCarCiBridge(private val client: MunicipalClient,
     }
 
     companion object {
-        private val CAR_SUBJECTS = setOf(ReportCategory.SIDEWALK_PARKING.municipalSubjectCode, "1068")
+        private const val RED_WHITE_SUBJECT = "1144" // Established no-stopping/red-white vehicle topic.
+        private val CAR_SUBJECTS = setOf(ReportCategory.SIDEWALK_PARKING.municipalSubjectCode, RED_WHITE_SUBJECT, "1068")
         val CABLE_PATH = listOf("כבישים מדרכות", "אחר")
         val BICYCLE_PATH = listOf("ניקיון", "גזם / גרוטאות", "אשפה - גרוטאות /מקרר/מכונת כביסה")
         fun payload(raw: Map<String, Any?>, cableHazard: Boolean = false, abandonedBicycle: Boolean = false): LinkedHashMap<String, Any?> {

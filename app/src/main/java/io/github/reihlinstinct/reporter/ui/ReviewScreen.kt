@@ -247,25 +247,31 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
     val locationPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         if (granted.values.any { it }) readDeviceFix() else gpsStatus = "review.location.gps_denied"
     }
-    suspend fun recognize() {
+    suspend fun recognize() = withContext(Dispatchers.Main.immediate) {
+        // Keep every Compose state read/write on Android's UI thread, including
+        // completion after a worker dispatch. A test frame-clock interceptor may
+        // otherwise apply a snapshot notification on the completing worker.
         recognizing = true
         val plateBefore = draft.plate
         val editsBefore = plateEdits
+        val bitmap = image?.asAndroidBitmap()
         try {
-            plates = withContext(Dispatchers.Default) {
-                try { plateRecognizer?.invoke() ?: if (useGoogle) io.github.reihlinstinct.reporter.recognition.MlKitPlateOcr.recognize(image!!.asAndroidBitmap()) else io.github.reihlinstinct.reporter.recognition.OfflinePlateOcr(context).recognize(image!!.asAndroidBitmap()) }
+            val found = withContext(Dispatchers.Default) {
+                try { plateRecognizer?.invoke() ?: if (bitmap == null) emptyList() else if (useGoogle) io.github.reihlinstinct.reporter.recognition.MlKitPlateOcr.recognize(bitmap) else io.github.reihlinstinct.reporter.recognition.OfflinePlateOcr(context).recognize(bitmap) }
                 catch (_: LinkageError) { emptyList() }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (_: Exception) { emptyList() }
             }
-            if (!draft.needsPlate()) plates = emptyList()
-            if (plateEdits == editsBefore) {
-                val prefilled = PlateEntry.prefill(draft, plates, plateBefore)
-                if (prefilled.plate != draft.plate) ocrPrefilledPlate = prefilled.plate
-                draft = prefilled
+            withContext(Dispatchers.Main.immediate) {
+                plates = if (draft.needsPlate()) found else emptyList()
+                if (plateEdits == editsBefore) {
+                    val prefilled = PlateEntry.prefill(draft, plates, plateBefore)
+                    if (prefilled.plate != draft.plate) ocrPrefilledPlate = prefilled.plate
+                    draft = prefilled
+                }
+                ocrStatus = if (plates.isEmpty()) "review.ocr.no_plate" else "review.ocr.suggestions_found"
             }
-            ocrStatus = if (plates.isEmpty()) "review.ocr.no_plate" else "review.ocr.suggestions_found"
-        } finally { recognizing = false }
+        } finally { withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main.immediate) { recognizing = false } }
     }
     LaunchedEffect(initial.evidence.stableId, image) {
         if (image != null && draft.plate.isEmpty() && draft.needsPlate() && plateEdits == 0) recognize()

@@ -23,6 +23,22 @@ class TwoCarCiBridgeTest {
         val hash=java.security.MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
         return mapOf("reportId" to "synthetic", "text" to "synthetic vehicle 1234567", "plate" to "1234567", "subjectCode" to "1145", "streetCode" to "123", "streetName" to "synthetic street", "houseNumber" to "2", "coordinateX" to 220000, "coordinateY" to 630000, "photos" to listOf(mapOf("path" to "photos/approved.jpg", "sha256" to hash)))
     }
+    @Test fun redWhitePreservesExplicitTopicAndRefusesMissingLiveCatalog() {
+        val root=Files.createTempDirectory("synthetic-red-white").toFile()
+        try {
+            val r=report(root)+("subjectCode" to "1144")
+            assertEquals("1144",TwoCarCiBridge.payload(r)["CaseSubjectCode"])
+            val absent=Client();val no=TwoCarCiBridge(absent,linkedMapOf(),root)
+            no.call(mapOf("operation" to "prepare","report" to r))
+            assertThrows(IllegalArgumentException::class.java) { no.call(mapOf("operation" to "login")) }
+            assertEquals(listOf("login"),absent.calls)
+            val present=Client(subjects=listOf("1144"));val yes=TwoCarCiBridge(present,linkedMapOf(),root)
+            yes.call(mapOf("operation" to "prepare","report" to r));yes.call(mapOf("operation" to "login"))
+            yes.call(mapOf("operation" to "create","report" to r))
+            assertEquals(listOf("login","contact","create"),present.calls)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun payloadUsesProductionBuilderAndRefusesWrongTopicOrMissingPlate() {
         val root=Files.createTempDirectory("synthetic-cars").toFile()
         try {

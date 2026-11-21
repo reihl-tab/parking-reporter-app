@@ -96,7 +96,7 @@ class FixedCaseTest(unittest.TestCase):
                 with zipfile.ZipFile(path,'w') as z:
                     z.writestr('trial.json',raw);z.writestr('original.jpg',original);z.writestr('photos/approved.jpg',photo)
                 pin=dict(trialSha256=sha(raw),originalSha256=sha(original),outgoingSha256=sha(photo))
-                if subject in ('1145','1068'):
+                if subject in ('1144','1145','1068'):
                     self.assertEqual(subject,validate_package(path,pin)[0]['report']['subjectCode'])
                 else:
                     with self.assertRaises(ValueError):validate_package(path,pin)
@@ -106,7 +106,7 @@ class FixedCaseTest(unittest.TestCase):
         original, photo = b'synthetic original', b'\xff\xd8synthetic jpeg'
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'input.zip'
-            for code in ('1145', '1068'):
+            for code in ('1144', '1145', '1068'):
                 report=dict(reportId='synthetic',streetCode='1',streetName='synthetic',houseNumber='8',
                     coordinateX=220000,coordinateY=630000,subjectCode=code,plate='1234567',text='synthetic 1234567',
                     photos=[dict(path='photos/approved.jpg',sha256=sha(photo))],unexpected='not approved schema')
