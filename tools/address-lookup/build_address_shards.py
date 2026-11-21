@@ -8,6 +8,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import re
 import unicodedata
 from pathlib import Path
@@ -63,6 +64,26 @@ def contains(polygons, point):
     return False
 
 
+def validate_polygons(polygons):
+    """Reject malformed public geometry before any data is routed or emitted."""
+    if not isinstance(polygons, list) or not polygons:
+        raise ValueError('invalid polygon geometry')
+    for rings in polygons:
+        if not isinstance(rings, list) or not rings:
+            raise ValueError('invalid polygon geometry')
+        for ring in rings:
+            if not isinstance(ring, list) or len(ring) < 4:
+                raise ValueError('invalid polygon ring')
+            for point in ring:
+                if (not isinstance(point, list) or len(point) != 2
+                        or any(type(v) not in (int, float) for v in point)
+                        or not -180 <= point[0] <= 180 or not -90 <= point[1] <= 90
+                        or not all(math.isfinite(v) for v in point)):
+                    raise ValueError('invalid polygon coordinate')
+            if ring[0] != ring[-1] or len({tuple(p) for p in ring}) < 3:
+                raise ValueError('invalid polygon ring')
+
+
 def build(dataset, boundaries, allow_outside=False):
     regions = []
     for feature in boundaries['features']:
@@ -74,6 +95,7 @@ def build(dataset, boundaries, allow_outside=False):
         if geometry['type'] not in ('Polygon','MultiPolygon'):
             raise ValueError('polygon geometry required')
         polygons = [geometry['coordinates']] if geometry['type'] == 'Polygon' else geometry['coordinates']
+        validate_polygons(polygons)
         regions.append(dict(id=rid, polygons=polygons, rows=[], codes=set()))
     if not regions or len({r['id'] for r in regions}) != len(regions):
         raise ValueError('missing or duplicate regions')

@@ -42,6 +42,17 @@ class ShardBuilderTest(unittest.TestCase):
     def test_unsafe_ids_and_duplicate_regions_refuse(self):
         for features in ([polygon('../outside',34,36)], [polygon('same',34,35),polygon('same',35,36)]):
             with self.assertRaises(ValueError):target.build(self.dataset(),dict(features=features))
+    def test_malformed_geometries_refuse_before_routing(self):
+        for coordinates in ([], [[]], [[[34,31],[36,31],[34,31]]],
+                            [[[34,31],[36,31],[36,32],[34,32]]],
+                            [[[34,31],[True,31],[36,32],[34,31]]],
+                            [[[34,31],[36,31],[36,float('nan')],[34,31]]],
+                            [[[34,31],[10**1000,31],[36,32],[34,31]]]):
+            boundaries=self.boundaries()
+            boundaries['features'][0]['geometry']['coordinates']=coordinates
+            with self.subTest(coordinates=coordinates), self.assertRaises(ValueError):
+                target.build(self.dataset(),boundaries,allow_outside=True)
+
     def test_hole_excludes_interior_but_not_its_boundary(self):
         polygon=[[[34,31],[36,31],[36,32],[34,32],[34,31]],
                  [[34.5,31.25],[35.5,31.25],[35.5,31.75],[34.5,31.75],[34.5,31.25]]]
