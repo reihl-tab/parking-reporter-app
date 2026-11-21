@@ -56,9 +56,12 @@ class AddressFileCache(
     private fun verify(input: InputStream) {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(8192)
+        var total = 0L
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
+            total += count
+            require(total <= MAX_BYTES) { "Address data too large" }
             digest.update(buffer, 0, count)
         }
         if (digest.digest().joinToString("") { "%02x".format(it) } != expectedSha256)

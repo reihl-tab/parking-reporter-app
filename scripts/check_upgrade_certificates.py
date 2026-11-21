@@ -6,10 +6,12 @@ import sys
 
 
 def digest(text):
+    if re.search(r'DOES NOT VERIFY|VERIFICATION FAILED', text, re.I):
+        raise ValueError('signature verification failed')
     lines = [line for line in text.splitlines() if 'certificate SHA-256 digest:' in line]
     if len(lines) != 1:
         raise ValueError('expected exactly one signer certificate digest')
-    match = re.fullmatch(r'.*certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*', lines[0])
+    match = re.fullmatch(r'(?:V2 Signer:|Signer #[1-9][0-9]*) certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*', lines[0])
     if not match:
         raise ValueError('invalid signer certificate digest')
     return match.group(1).lower()

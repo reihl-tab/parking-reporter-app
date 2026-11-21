@@ -42,6 +42,23 @@ class AddressFileCacheTest {
         assertFalse(cache.available())
         assertTrue(root.listFiles()!!.isEmpty())
     }
+    @Test fun verificationItselfIsBoundedEvenForGrowingStream() = withCache { cache, _ ->
+        // Exercise the digest loop independently of a racy file-length precheck.
+        val verify = AddressFileCache::class.java.getDeclaredMethod("verify", java.io.InputStream::class.java)
+        verify.isAccessible = true
+        var consumed = 0L
+        val growing = object : java.io.InputStream() {
+            override fun read(): Int { consumed++; return 65 }
+            override fun read(bytes: ByteArray): Int {
+                bytes.fill(65); consumed += bytes.size; return bytes.size
+            }
+        }
+        val error = assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
+            verify.invoke(cache, growing)
+        }
+        assertTrue(error.cause is IllegalArgumentException)
+        assertTrue(consumed <= AddressFileCache.MAX_BYTES + 8192)
+    }
     @Test fun tamperedPersistedFileIsNotAnOfflineHit() = withCache { cache, _ ->
         fixture().inputStream().use { cache.store(it) }
         cache.verifiedFile().appendText("tampered")

@@ -8,6 +8,6 @@
   "required": ["approval_digest", "report"],
   "properties": {
     "approval_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "report": {"type": "object"}
+    "report": {"$ref": "prpkg2-report-schema-1"}
   }
 }
