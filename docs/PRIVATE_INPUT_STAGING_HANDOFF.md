@@ -1,6 +1,6 @@
 # Single private input staging, offline handoff only
 
-Refs #560. This PR prepares the acceptance record. It contains no ciphertext,
+Refs #560. This document prepares the acceptance record. It contains no ciphertext,
 private locator, identity, contact information, photo, credential or data key.
 No private source was retrieved. No data update or live staging is claimed.
 
@@ -19,7 +19,7 @@ The issue requests a single ciphertext update and explicitly separates dispatch.
 Its historical approval language is context, not fresh authority to fetch,
 decrypt, publish or submit any report. The current work is limited to this
 public, non-identifying preparation document. No environment or workflow changes
-are included. The six files reserved by PR726 are untouched.
+are included.
 
 The repository documents multiple historical input mechanisms. The current
 protected encrypted-bundle contract is in `LIVE_ENCRYPTED_BUNDLE.md`. The older
@@ -41,15 +41,24 @@ Record only in an authorized private destination:
 - Current accepted/unknown history and sole-writer reservation status.
 - Authorized audience, transfer route, temporary-file cleanup and key custody.
 
-The public PR must never be used to collect that private record. If the owner
-later authorizes a ciphertext PR, put the exact ciphertext and its matching pin
-in the same reviewed change. Ciphertext can still disclose size and stable
-identity; publishing it needs authority for that audience and object. No key,
-plaintext, private incident mapping or locator belongs in that PR or its logs.
+The selected future-private identifier boundary in issue #651 takes precedence
+for real inputs. No public ciphertext or binding-pin update is planned under
+this checklist, and no field-specific publication exception is granted. Real
+ciphertext, its binding digests and incident association stay in the authorized
+private handoff. The data update and pin staging wait for #651's separately
+reviewed private-binding implementation, preserving exact immutable input
+checks before decryption or effects. Missing implementation is a blocker, not
+permission to publish a pin, use mutable input or fall back to an older route.
+
+Ciphertext and its matching pin must remain paired in one reviewed private
+update under that future contract. No public issue, PR, review or artifact may
+collect the private record, real pin, key, plaintext or private locator.
 
 ## Offline acceptance before any data update
 
 - [ ] Fresh owner evidence identifies the exact incident and permitted transfer.
+- [ ] #651 private-binding implementation reviewed and available; no real data
+      update or pin staging before that dependency is satisfied.
 - [ ] Active source contract verified, without changing the protected settings.
 - [ ] Authorized source owner prepares ciphertext and verifies the exact inner
       inventory, bounds and hashes under that contract.
@@ -58,8 +67,9 @@ plaintext, private incident mapping or locator belongs in that PR or its logs.
       traversal entries and absent input, without using real incident material.
 - [ ] Plaintext staging is cleaned up on success and failure; retained evidence
       is restricted and encrypted according to the approved route.
-- [ ] A later data PR records exact changed bytes and validation without private
-      content, and receives the normal independent review and CI gate.
+- [ ] A later private data update records exact ciphertext bytes, matching pin
+      and restricted validation evidence together, with normal review and checks.
+      Public progress reports contain no real binding digest or incident mapping.
 
 ## Still blocked and explicitly not done
 
