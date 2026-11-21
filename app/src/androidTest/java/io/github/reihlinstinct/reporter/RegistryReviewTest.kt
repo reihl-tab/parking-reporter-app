@@ -289,7 +289,8 @@ class RegistryReviewTest {
         // A non-default catalog language taken from the catalog (no hardcoded code), supplied directly to the screen.
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val catalog = io.github.reihlinstinct.reporter.i18n.AppCatalog.get(context)
-        val other = catalog.languages.first { it.code != io.github.reihlinstinct.reporter.i18n.AppCatalog.defaultCode(context) }.code
+        val other = "en" // #403 explicitly requires English, not the first catalog non-default.
+        assertTrue(catalog.languages.any { it.code == other })
         val strings = io.github.reihlinstinct.reporter.i18n.Strings(catalog, other)
         val line = strings.t("registry.licence.inactive_record")
         assertNotEquals("registry.licence.inactive_record", line)
