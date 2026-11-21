@@ -12,6 +12,14 @@ class UpgradeCertificatesTest(unittest.TestCase):
         self.assertEqual('a' * 64, m.check('V2 Signer: certificate SHA-256 digest: ' + 'a' * 64,
                                          'Signer #1 certificate SHA-256 digest: ' + 'A' * 64))
 
+    def test_failed_or_unrecognized_evidence_cannot_lend_a_digest(self):
+        valid = 'Signer #1 certificate SHA-256 digest: ' + 'a' * 64
+        for invalid in ('DOES NOT VERIFY\n' + valid, valid + '\nVERIFICATION FAILED',
+                        valid.replace('Signer #1', 'untrusted prefix'),
+                        valid.replace('Signer #1', 'Signer #0')):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                m.check(valid, invalid)
+
     def test_missing_malformed_multiple_and_mismatch_fail(self):
         valid = 'V2 Signer: certificate SHA-256 digest: ' + 'a' * 64
         for invalid in ['', valid[:-1], valid + '\n' + valid, valid.replace('a' * 64, 'b' * 64)]:
