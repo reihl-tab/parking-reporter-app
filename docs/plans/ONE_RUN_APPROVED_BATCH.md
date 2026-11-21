@@ -136,3 +136,38 @@ Synthetic regression canaries verify the handoff, no output, ordering before
 other subprocesses, excluded private-state tokens and encrypted-only upload.
 This reduces inheritance/logging exposure; it is not a claim of memory erasure
 or that environment variables are a secure enclave.
+
+## Environment boundary, verified 21 November 2026
+
+Live read-only inspection found `submission-no-review` has exactly one custom
+branch policy, `submission/*`, and no required reviewer. This batch workflow is
+main-only and therefore CANNOT run under the current environment policy, even
+if its repository variable is enabled. This is an activation blocker, not a
+reason to widen the existing single-report environment. No setting was changed.
+The variable's live value could not be read with the available account scope;
+default-off describes the source gate, not a verified live variable value.
+
+Before activation, the owner must decide between a dedicated batch environment
+scoped to main (preferred isolation from the existing submission lane) and a
+reviewed widening of the shared environment. Either requires inspecting which
+main workflows can name that environment, its reporter/private-token scope and
+reviewer policy. A code merge or a successful synthetic test makes no such
+account-policy decision. Do not provision secrets, widen branch policies or set
+the route variable merely to make a readiness check green. Re-read live settings
+after the owner's decision and before any execution. Until then preserve the
+working single-report route and #683 unchanged.
+
+## Operational limits and evidence minimization follow-up
+
+The recursive private-history scan stops on a truncated tree, more than50000
+entries or an8MiB metadata response. These are safe refusals but an archive-growth
+cliff; inspect coverage/counts during readiness rather than treating all future
+archive sizes as supported. The selective history Git store may reach100MiB.
+Current encrypted evidence still includes that store and decrypted input.zip;
+exclude both in a reviewed evidence-minimization follow-up. Encryption is not a
+reason to retain unrelated historical objects for14days.
+
+Batch scope remains sidewalk topic1145 only, one outgoing JPEG per case. The
+single-case lane's1144/1068 support does not widen this worker or justify mapping
+a non-sidewalk report to1145. All cases still require exact approved inputs,
+current history reconciliation and explicit execution authority.
