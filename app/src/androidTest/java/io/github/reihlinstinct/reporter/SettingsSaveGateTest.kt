@@ -205,4 +205,26 @@ class SettingsSaveGateTest {
         // Still on Reports: the settings form never opened.
         compose.onNodeWithText("אמת זהות ושמור מוצפן").assertDoesNotExist()
     }
+
+    @Test fun legacyInvalidIdBlocksUnrelatedSaveUntilAnExplicitRepair() {
+        pinHebrew()
+        val legacy = ReporterSettings("בדיקה", "מדווח", "0500000000", "000000019", "synthetic@example.invalid")
+        var saves = 0
+        compose.setContent { AppTheme { SettingsScreen(legacy, { _, _, _ -> saves++ }, {}) } }
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("0500000001")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("מספר תעודת הזהות אינו תקין. בדוק את הספרות וספרת הביקורת.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("מספר זהות").performScrollTo().performTextClearance()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        // Blank means keep the legacy value, never silent replacement or deletion.
+        compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(0, saves) }
+        compose.onNodeWithText("מספר זהות").performScrollTo().performTextReplacement("000000018")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsEnabled()
+        compose.runOnIdle { assertEquals(0, saves) }
+        screenshot("legacy-id-explicit-repair.png")
+    }
+
 }
