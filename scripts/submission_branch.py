@@ -15,6 +15,7 @@ from two_car_ci import execute, validate_package
 REPOSITORY = 'reihlinstinct/parking-reporter-app'
 REPOSITORY_ID = '1411863751'
 OWNER_ID = '337939899'
+KNOWN_GOOD_TAG = 'route-known-good-executable-20261121'
 GOOD = {'success', 'skipped'}
 REQUIRED_CHECKS = {'build', 'emulator', 'emulator (29)', 'emulator (30)', 'emulator (36)',
                    'standalone', 'Scaffolding and policy checks', 'Python tooling smoke test',
@@ -72,14 +73,32 @@ def pin_inputs(env, now=None):
 def source_guard(env, read=github_read):
     pin = pin_inputs(env)
     approved_source = env.get('SUBMISSION_SOURCE_SHA', '')
-    main = read('/git/ref/heads/main', env)['object']['sha']
+    policy = env.get('SUBMISSION_SOURCE_POLICY', 'current')
+    need(policy in {'current', 'pinned-known-good'}, 'source policy refused')
+    need(policy != 'pinned-known-good' or approved_source, 'explicit fallback SHA required')
     if approved_source:
         need(re.fullmatch('[0-9a-f]{40}', approved_source) and approved_source == env['GITHUB_SHA'],
              'approved green source SHA mismatch')
-        comparison = read('/compare/' + main + '...' + approved_source, env)
-        need(comparison.get('behind_by') == 0 and comparison.get('status') in {'ahead', 'identical'} and
-             comparison.get('merge_base_commit', {}).get('sha') == main,
-             'approved source does not contain current main')
+        if policy == 'pinned-known-good':
+            # Explicit, fixed named recovery point. No arbitrary stale-source bypass.
+            ref = read('/git/ref/tags/' + KNOWN_GOOD_TAG, env)
+            need(ref.get('ref') == 'refs/tags/' + KNOWN_GOOD_TAG, 'fallback tag identity refused')
+            obj = ref.get('object', {})
+            if obj.get('type') == 'tag':
+                tag_sha = obj.get('sha', '')
+                need(re.fullmatch('[0-9a-f]{40}', tag_sha), 'fallback tag object refused')
+                tag = read('/git/tags/' + tag_sha, env)
+                need(tag.get('sha') == tag_sha and tag.get('tag') == KNOWN_GOOD_TAG,
+                     'fallback annotated tag identity refused')
+                obj = tag.get('object', {})
+            need(obj.get('type') == 'commit' and obj.get('sha') == approved_source,
+                 'source is not exact pinned known-good commit')
+        else:
+            main = read('/git/ref/heads/main', env)['object']['sha']
+            comparison = read('/compare/' + main + '...' + approved_source, env)
+            need(comparison.get('behind_by') == 0 and comparison.get('status') in {'ahead', 'identical'} and
+                 comparison.get('merge_base_commit', {}).get('sha') == main,
+                 'approved source does not contain current main')
         review = read('/commits/' + approved_source + '/status', env)
         statuses = review.get('statuses', [])
         need(review.get('total_count') == len(statuses) and len(statuses) <= 100,
@@ -88,7 +107,7 @@ def source_guard(env, read=github_read):
         need(len(gates) == 1 and gates[0].get('state') == 'success',
              'explicit source lacks trusted exact-head independent PASS gate')
     else:
-        approved_source = main
+        approved_source = read('/git/ref/heads/main', env)['object']['sha']
     branch = read('/git/ref/heads/submission/' + pin['originalSha256'][:24], env)
     need(approved_source == env['GITHUB_SHA'] == branch['object']['sha'], 'branch is not exact approved source')
     checks = read('/commits/' + env['GITHUB_SHA'] + '/check-runs?per_page=100', env)

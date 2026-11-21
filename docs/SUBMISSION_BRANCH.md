@@ -94,3 +94,34 @@ can edit workflows; do not claim this design prevents malicious write access.
 No collaborators or main protections are changed here. Successful synthetic
 boundary tests and settings readback do not prove a live municipal submission.
 No real submission is part of this setup PR.
+
+## Pinned known-good recovery source
+
+The original recovery tag `route-known-good-20261121` preserves the complete
+working tree at `a9f65eea52c76a21ad110c78b6dfb4e86f3910e9`. That exact old
+code cannot accept an advanced main: it predates this recovery policy.
+
+A separately reviewed successor of that tree adds only this policy and is
+pinned, after technical CI and independent review, by the protected tag
+`route-known-good-executable-20261121`. Until that tag exists and points to a
+reviewed green commit, recovery dispatch refuses. The tag must be protected
+against update/deletion by an active tag ruleset before it is treated as ready.
+The owner can still change repository settings; this is accidental-drift
+protection, not a defense against a malicious repository administrator.
+
+Recovery runbook: resolve that executable tag to its full commit SHA, verify
+its protection, exact-head independent PASS and green technical checks, create
+a new photo-bound `submission/<original-prefix>` mirror at that commit, then
+dispatch once with `source_policy=pinned-known-good` and `source_sha=<that SHA>`.
+All the normal incident pins, writer fence, six-hour approval expiry, private
+claim/receipt checks and no-replay cleanup still apply. No code merge, Android
+rebuild or main-ancestry refresh is needed for that filing. The policy reads
+neither main nor a comparison with main, so main advancing to broken code does
+not invalidate the fixed snapshot. It still verifies current CI and review
+evidence on the selected fixed source; it is not an offline or city-outage
+workaround. Never substitute an arbitrary tag or SHA.
+
+The default `source_policy=current` keeps all previous source rules, including
+main ancestry for an explicit unmerged source. There is no automatic fallback,
+automatic activation, relaxed CI or retry. Restore only the code source, never
+rewind private no-replay claims/ledger or resend an accepted/uncertain case.

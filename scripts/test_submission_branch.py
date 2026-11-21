@@ -19,9 +19,14 @@ class SourceTest(unittest.TestCase):
             APPROVED_TRIAL_JSON_SHA256='e'*64, APPROVED_OUTGOING_SHA256='f'*64)
         self.checks = [dict(name=n,status='completed',conclusion='success') for n in s.REQUIRED_CHECKS]
 
-    def guard(self, env=None, branch=None, main=None, checks=None, total=None, comparison=None, review=None):
+    def guard(self, env=None, branch=None, main=None, checks=None, total=None, comparison=None, review=None, fallback_ref=None, tag=None, paths=None):
         rows = self.checks if checks is None else checks
         def read(path, env):
+            if paths is not None: paths.append(path)
+            if path == '/git/ref/tags/' + s.KNOWN_GOOD_TAG:
+                return fallback_ref if fallback_ref is not None else dict(ref='refs/tags/'+s.KNOWN_GOOD_TAG, object=dict(type='commit',sha='a'*40))
+            if path.startswith('/git/tags/'):
+                return tag if tag is not None else dict(sha='9'*40,tag=s.KNOWN_GOOD_TAG,object=dict(type='commit',sha='a'*40))
             if path == '/git/ref/heads/main': return {'object':{'sha':main or 'a'*40}}
             if path.startswith('/compare/'):
                 return comparison if comparison is not None else dict(behind_by=0,status='ahead',merge_base_commit={'sha':main or 'a'*40})
@@ -84,6 +89,38 @@ class SourceTest(unittest.TestCase):
                        dict(total_count=1,statuses=[dict(context='Independent review gate',state='failure')]),
                        dict(total_count=1,statuses=[dict(context='another check',state='success')])]:
             with self.assertRaises(ValueError):self.guard(env,review=review)
+
+    def test_explicit_pinned_fallback_survives_advanced_main_without_reading_it(self):
+        env=dict(self.env,SUBMISSION_SOURCE_SHA='a'*40,SUBMISSION_SOURCE_POLICY='pinned-known-good')
+        paths=[]
+        self.assertEqual(self.guard(env,main='d'*40,comparison=dict(behind_by=5,status='behind'),paths=paths)['originalSha256'],'b'*64)
+        self.assertNotIn('/git/ref/heads/main',paths)
+        self.assertFalse(any(p.startswith('/compare/') for p in paths))
+        self.assertIn('/commits/'+'a'*40+'/status',paths)
+        self.assertIn('/commits/'+'a'*40+'/check-runs?per_page=100',paths)
+        self.assertEqual(self.guard(env,fallback_ref=dict(ref='refs/tags/'+s.KNOWN_GOOD_TAG,object=dict(type='tag',sha='9'*40)))['originalSha256'],'b'*64)
+
+    def test_pinned_fallback_is_exact_opt_in_not_arbitrary_stale_source(self):
+        env=dict(self.env,SUBMISSION_SOURCE_SHA='a'*40,SUBMISSION_SOURCE_POLICY='pinned-known-good')
+        for change in [dict(SUBMISSION_SOURCE_SHA=''),dict(SUBMISSION_SOURCE_SHA='d'*40),dict(SUBMISSION_SOURCE_POLICY='unknown')]:
+            with self.assertRaises(ValueError):self.guard(dict(env,**change))
+        for ref in [{},dict(ref='refs/tags/other',object=dict(type='commit',sha='a'*40)),
+                    dict(ref='refs/tags/'+s.KNOWN_GOOD_TAG,object=dict(type='commit',sha='d'*40)),
+                    dict(ref='refs/tags/'+s.KNOWN_GOOD_TAG,object=dict(type='tree',sha='a'*40))]:
+            with self.assertRaises(ValueError):self.guard(env,fallback_ref=ref)
+        ref=dict(ref='refs/tags/'+s.KNOWN_GOOD_TAG,object=dict(type='tag',sha='9'*40))
+        for tag in [{},dict(sha='9'*40,tag='other',object=dict(type='commit',sha='a'*40)),
+                    dict(sha='8'*40,tag=s.KNOWN_GOOD_TAG,object=dict(type='commit',sha='a'*40)),
+                    dict(sha='9'*40,tag=s.KNOWN_GOOD_TAG,object=dict(type='tag',sha='a'*40))]:
+            with self.assertRaises(ValueError):self.guard(env,fallback_ref=ref,tag=tag)
+        with self.assertRaises(ValueError):self.guard(env,branch='d'*40)
+        with self.assertRaises(ValueError):self.guard(env,checks=self.checks[:-1])
+        with self.assertRaises(ValueError):self.guard(env,review=dict(total_count=0,statuses=[]))
+        with self.assertRaises(ValueError):self.guard(env,checks=self.checks+[dict(name='extra',status='completed',conclusion='failure')])
+        # Ordinary explicit-source ancestry is unchanged even if the source happens to be pinned.
+        with self.assertRaises(ValueError):self.guard(dict(env,SUBMISSION_SOURCE_POLICY='current'),comparison=dict(behind_by=1,status='behind'))
+        for change in [dict(GITHUB_ACTOR_ID='other'),dict(GITHUB_RUN_ATTEMPT='2'),dict(TRIAL_OTHER_WRITERS_FENCED='NO'),dict(SUBMISSION_EXPIRES_AT=self.now.isoformat())]:
+            with self.assertRaises(ValueError):self.guard(dict(env,**change))
 
     def test_red_pending_missing_or_truncated_main_evidence_refused(self):
         for kw in [dict(checks=self.checks[:-1]),dict(total=101),
