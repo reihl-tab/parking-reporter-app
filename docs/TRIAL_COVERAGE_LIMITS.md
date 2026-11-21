@@ -23,3 +23,10 @@ including early prepare refusal. This is reviewed trusted-code enforcement, not
 a sandbox for an arbitrary adapter supplied by an untrusted caller. The inactive
 controller cannot turn an unreviewed object into a read-only capability. Each live
 caller still requires exact adapter review and all-claims-before-writes tests.
+
+## Scale slice (#522)
+An offline actual SQLite journal test executes the controller's maximum 50-report,
+500-attachment fanout with unique synthetic identities and a mock API. It asserts
+exact create/attach counts and no replay. This is an operation-count regression,
+not an emulator timing, memory, image-decoding or transport 429/500 benchmark.
+Issue #522 remains open for those measurements and per-PR numeric comparisons.

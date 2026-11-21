@@ -62,6 +62,24 @@ class ApiBatchTest(unittest.TestCase):
         self.assertEqual(0, self.journal.db.execute('SELECT count(*) FROM reports').fetchone()[0])
         self.assertEqual([], self.events)
 
+    def test_maximum_batch_and_photo_fanout_preserves_exact_write_counts(self):
+        from unittest.mock import Mock
+        manifest = dict(batchId='synthetic-scale', reports=[
+            dict(reportId='scale-'+str(i), textSha256=format(i+1,'064x'),
+                 photos=[dict(path='photos/'+str(i)+'-'+str(j)+'.jpg',sha256=format(1000+i*10+j,'064x')) for j in range(10)])
+            for i in range(50)])
+        api = Mock()
+        api.create.side_effect = lambda report: {'WebCaseIdInCRM':'case-'+report['reportId']}
+        api.attach.return_value = True
+        run_api_batch(self.journal,manifest,api)
+        self.assertEqual(1,api.preflight.call_count)
+        self.assertEqual(50,api.create.call_count)
+        self.assertEqual(500,api.attach.call_count)
+        self.assertTrue(all(self.journal.state(r['reportId'])=='complete' for r in manifest['reports']))
+        with self.assertRaises(InvalidBatch): run_api_batch(self.journal,manifest,api)
+        self.assertEqual(50,api.create.call_count)
+        self.assertEqual(500,api.attach.call_count)
+
     def test_two_reports_distinct_cases_zero_and_multiple_photos(self):
         run_api_batch(self.journal, self.manifest, self.api)
         self.assertEqual([('preflight',), ('create', 'synthetic-a'), ('create', 'synthetic-b'),
