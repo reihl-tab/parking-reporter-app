@@ -60,6 +60,16 @@ class OnlineAddressContractTest(unittest.TestCase):
         block=settings.split('if (advanced106) {',1)[1]
         self.assertIn('addressTools?.invoke()',block)
         self.assertNotIn('onlineAddresses.refresh()',shell.split('"settings" -> SettingsScreen',1)[0])
+    def test_online_consumers_use_verified_bounded_snapshots_not_reopens(self):
+        source=(ROOT/'app/src/main/java/io/github/reihlinstinct/reporter/municipal/OnlineStreetDirectory.kt').read_text()
+        self.assertNotIn('.verifiedFile()',source)
+        self.assertEqual(3,source.count('.verifiedBytes()'))
+
+    def test_address_regressions_are_wired_into_ci(self):
+        workflow=(ROOT/'.github/workflows/repository-checks.yml').read_text()
+        for filename in ('test_address_shards.py','test_address_online_contract.py'):
+            self.assertIn("-p '"+filename+"'",workflow)
+
     def test_network_is_fixed_static_ids_bounded_and_no_redirects(self):
         source=(ROOT/'app/src/main/java/io/github/reihlinstinct/reporter/municipal/OnlineStreetDirectory.kt').read_text()
         self.assertIn('followRedirects(false)',source)

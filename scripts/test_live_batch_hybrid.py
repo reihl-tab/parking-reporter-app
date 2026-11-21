@@ -155,6 +155,27 @@ class HybridTest(unittest.TestCase):
         self.assertEqual(approved['reports'][1]['photos'][0], observed[0][1])
         self.assertEqual('complete', self.j.state('b'))
 
+    def test_two_photos_keep_original_case_despite_each_port_mutation(self):
+        self.m['reports'][1]['photos'].append(dict(sha256='d'*64,path='photos/second.jpg'))
+        create, record = self.direct.create, self.j.record_case
+        retained, cases = [], []
+        def returning(report):
+            case = create(report)
+            retained.append(case)
+            return case
+        def recording(rid, case):
+            record(rid, case)
+            case['WebCaseIdInCRM'] = 'journal-mutated'
+        def attaching(case, report, photo):
+            cases.append(case['WebCaseIdInCRM'])
+            case['WebCaseIdInCRM'] = 'attach-mutated'
+            retained[-1]['WebCaseIdInCRM'] = 'retained-result-mutated'
+            return True
+        self.direct.create, self.direct.attach, self.j.record_case = returning, attaching, recording
+        run_hybrid(self.j,self.m,['a'],self.direct,self.ui)
+        self.assertEqual(['synthetic-b','synthetic-b'],cases)
+        self.assertEqual('complete',self.j.state('b'))
+
     def test_journal_receives_only_a_copy_of_the_frozen_effect_plan(self):
         reserve = self.j.reserve
         def mutating_reserve(manifest):

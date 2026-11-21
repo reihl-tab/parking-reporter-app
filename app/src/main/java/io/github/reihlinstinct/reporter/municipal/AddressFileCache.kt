@@ -8,6 +8,7 @@ class AddressFileCache(
     private val directory: File,
     private val name: String = "addresses-v1.json",
     private val expectedSha256: String = AddressLookupPin.EXPECTED_SHA256,
+    private val openSnapshot: (File) -> InputStream = { it.inputStream() },
 ) {
     init {
         require(name.matches(Regex("[a-z0-9-]+\\.json")))
@@ -28,6 +29,30 @@ class AddressFileCache(
         check(cached.isFile && cached.length() in 1..MAX_BYTES) { "Address data unavailable" }
         cached.inputStream().use { verify(it) }
         cached
+    }
+
+    /** One bounded open supplies the exact verified bytes consumed by the caller.
+     * A later file replacement cannot substitute unchecked bytes after this read.
+     */
+    fun verifiedBytes(): ByteArray = synchronized(lock) {
+        check(cached.isFile) { "Address data unavailable" }
+        openSnapshot(cached).use { snapshot(it) }
+    }
+
+    private fun snapshot(input: InputStream): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_BYTES) { "Address data too large" }
+            output.write(buffer, 0, count)
+        }
+        val bytes = output.toByteArray()
+        verify(bytes.inputStream())
+        return bytes
     }
 
     /** Validation precedes replacement. Failed network/import leaves the last good cache intact. */

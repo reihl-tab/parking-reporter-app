@@ -42,6 +42,48 @@ class AddressFileCacheTest {
         assertFalse(cache.available())
         assertTrue(root.listFiles()!!.isEmpty())
     }
+    @Test fun snapshotOpensOnceAndVerifiesTheReturnedBytesNotAReopenedFile() {
+        val root = Files.createTempDirectory("snapshot-open-test").toFile()
+        try {
+            fixture().copyTo(File(root, "addresses-v1.json"))
+            var opens = 0
+            val original = fixture().readBytes()
+            val cache = AddressFileCache(root, openSnapshot = { file ->
+                opens++
+                // Replace disk contents after the opener has acquired its bytes.
+                val captured = file.readBytes()
+                file.writeText("replacement at open boundary")
+                captured.inputStream()
+            })
+            assertArrayEquals(original, cache.verifiedBytes())
+            assertEquals(1, opens)
+            assertThrows(AddressLookupMismatchException::class.java) { cache.verifiedBytes() }
+            assertEquals(2, opens)
+        } finally { root.deleteRecursively() }
+    }
+    @Test fun verifiedSnapshotSurvivesFileReplacementAndTamperingRefuses() = withCache { cache, _ ->
+        fixture().inputStream().use { cache.store(it) }
+        val bytes = cache.verifiedBytes()
+        cache.verifiedFile().writeText("replaced after snapshot")
+        assertArrayEquals(fixture().readBytes(), bytes)
+        assertThrows(AddressLookupMismatchException::class.java) { cache.verifiedBytes() }
+    }
+    @Test fun snapshotReaderIsBoundedWithoutTrustingALengthPrecheck() = withCache { cache, _ ->
+        val snapshot = AddressFileCache::class.java.getDeclaredMethod("snapshot", java.io.InputStream::class.java)
+        snapshot.isAccessible = true
+        var consumed = 0L
+        val growing = object : java.io.InputStream() {
+            override fun read(): Int { consumed++; return 65 }
+            override fun read(bytes: ByteArray): Int {
+                bytes.fill(65); consumed += bytes.size; return bytes.size
+            }
+        }
+        val error = assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
+            snapshot.invoke(cache, growing)
+        }
+        assertTrue(error.cause is IllegalArgumentException)
+        assertTrue(consumed <= AddressFileCache.MAX_BYTES + 8192)
+    }
     @Test fun verificationItselfIsBoundedEvenForGrowingStream() = withCache { cache, _ ->
         // Exercise the digest loop independently of a racy file-length precheck.
         val verify = AddressFileCache::class.java.getDeclaredMethod("verify", java.io.InputStream::class.java)
