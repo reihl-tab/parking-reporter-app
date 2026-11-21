@@ -19,6 +19,10 @@ HEADER_SCHEMA = json.loads((SPEC / "header.schema.json").read_text(encoding="utf
 
 def validate(value, schema, path="$"):
     """Tiny validator for the subset of JSON Schema these files use. Returns a list of problems."""
+    if "$ref" in schema:
+        if schema["$ref"] != REPORT_SCHEMA["$id"]:
+            raise ValueError("unsupported schema reference")
+        return validate(value, REPORT_SCHEMA, path)
     problems = []
     if "const" in schema and (value != schema["const"] or isinstance(value, bool)):
         problems.append(f"{path}: must equal {schema['const']!r}")
@@ -45,7 +49,7 @@ def validate(value, schema, path="$"):
         if "pattern" in schema and not re.search(schema["pattern"], value):
             problems.append(f"{path}: pattern")
     elif kind == "number":
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and not math.isfinite(value)):
             return problems + [f"{path}: not a number"]
         if value < schema.get("minimum", float("-inf")) or value > schema.get("maximum", float("inf")):
             problems.append(f"{path}: out of range")
@@ -206,6 +210,14 @@ class SchemaTest(unittest.TestCase):
         self.assertNotEqual(validate({"report": good["report"]}, HEADER_SCHEMA), [])
         self.assertNotEqual(validate({**good, "extra": 1}, HEADER_SCHEMA), [])
         self.assertNotEqual(validate({**good, "approval_digest": "zz"}, HEADER_SCHEMA), [])
+
+    def test_header_also_validates_the_nested_report(self):
+        for report in ({}, {**self.report(), 'extra': 1},
+                       {**self.report(), 'latitude': 10**1000},
+                       {**self.report(), 'outgoing_sha256': 'wrong'}):
+            header={'approval_digest': GOLDEN['approval_digest'], 'report': report}
+            self.assertNotEqual([], validate(header, HEADER_SCHEMA))
+        self.assertEqual({'$ref': REPORT_SCHEMA['$id']}, HEADER_SCHEMA['properties']['report'])
 
     def test_schema_keys_match_the_documented_thirteen(self):
         self.assertEqual(len(REPORT_SCHEMA["required"]), 13)

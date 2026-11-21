@@ -128,6 +128,7 @@ How these were checked (2026-11-08, `main` at `51d6d88`): recomputed independent
 
 Under `docs/prpkg2-spec/`:
 
+- Register `report.schema.json` by its `$id` (`prpkg2-report-schema-1`) in the validator registry before validating a header. The header references that schema; validating only that `report` is an object is insufficient. No network fetch is needed.
 - `report.schema.json` and `header.schema.json`: JSON Schema (2020-12) for the report and the header. They describe structure only; the receiver also checks the known category code, the ISO-8601 time, `id` equal to the manifest package, and canonical form.
 - `golden.json`: the synthetic golden values from the table above (photo, digests, header, `plain`), with the inputs needed to rebuild them.
 
