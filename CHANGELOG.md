@@ -6,6 +6,16 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+### Prepared regression hardening batch
+
+- Scope short diagnostic scalar redaction without weakening explicit credential removal.
+- Ignore empty normalized topic aliases and bound fuzzy-match memory.
+- Expire private rotation state on a regressing clock; expand privacy, settings,
+  history and accessibility regression cases.
+- Reject malformed ELF versions and invalid coverage threshold values.
+- Device/pixel/TalkBack and broad issue acceptance are not implied by these test
+  additions. See [batch scope](docs/plans/TWENTY_REGRESSION_HARDENING.md).
+
 ## [0.55.0] - 2026-11-21
 
 ### Features

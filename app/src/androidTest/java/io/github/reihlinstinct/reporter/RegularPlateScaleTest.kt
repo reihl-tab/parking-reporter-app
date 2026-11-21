@@ -30,6 +30,7 @@ class RegularPlateScaleTest {
                             for (scale in listOf(1f, 2f)) CompositionLocalProvider(
                                 LocalDensity provides Density(density, scale)) {
                                 IsraeliPlate("1234567", "synthetic-plate-$dark-$scale")
+                                IsraeliPlate("12345678", "synthetic-eight-$dark-$scale")
                                 Spacer(Modifier.height(8.dp))
                             }
                         }
@@ -39,6 +40,7 @@ class RegularPlateScaleTest {
         }
         for (dark in listOf(false, true)) for (scale in listOf(1f, 2f)) {
             compose.onNodeWithText("synthetic-plate-$dark-$scale").assertIsDisplayed()
+            compose.onNodeWithText("synthetic-eight-$dark-$scale").assertIsDisplayed()
         }
         compose.onRoot().captureToImage().asAndroidBitmap().let { bitmap ->
             val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -48,4 +50,6 @@ class RegularPlateScaleTest {
             bitmap.recycle()
         }
     }
+
+
 }

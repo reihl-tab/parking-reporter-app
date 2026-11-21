@@ -23,10 +23,12 @@ import org.junit.Test
  *  user touched it, and an untouched one keeps its stored value (owner 2026-11-09:
  *  clearing a credential field and saving removes its value, and a save that never
  *  touched it keeps it). */
+// Phone fixtures use NANPA fictitious/non-working 555-0100..0199 numbers.
+// https://www.nanpa.com/numbering/555-line-numbers
 class SettingsScreenSecondSaveTest {
     @get:Rule val compose = createComposeRule()
 
-    private val stored = ReporterSettings("בדיקה", "מדווח", "0500000000", "000000018", "synthetic@example.invalid",
+    private val stored = ReporterSettings("בדיקה", "מדווח", "+12025550100", "000000018", "synthetic@example.invalid",
         municipalSubscriptionKey = "synthetic-subscription-key", municipalUsername = "synthetic-api-user", municipalPassword = "synthetic-api-pass")
 
     @Test
@@ -37,21 +39,25 @@ class SettingsScreenSecondSaveTest {
         compose.setContent { AppTheme { SettingsScreen(profile.value, { s, touched, done -> saves++; saved = mergeReporterSettings(s, stored, touched); profile.value = saved; done() }, {}) } }
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("first save callback", 1, saves) }
-        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("0500000001")
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("+12025550101")
         capture("settings-second-save-before-edit-assert.png")
-        compose.onNodeWithText("טלפון").assertTextContains("0500000001")
+        compose.waitUntil(5_000) {
+            compose.onNodeWithText("טלפון").fetchSemanticsNode().config[
+                androidx.compose.ui.semantics.SemanticsProperties.EditableText].text == "+12025550101"
+        }
+        compose.onNodeWithText("טלפון").assertTextContains("+12025550101")
         compose.runOnIdle { assertEquals("Editing alone cannot save", 1, saves) }
         // Finish the IME transition before locating/tapping the scrolled save button.
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.waitForIdle()
-        compose.onNodeWithText("טלפון").assertTextContains("0500000001")
+        compose.onNodeWithText("טלפון").assertTextContains("+12025550101")
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo()
         capture("settings-second-save-before-click.png")
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performClick()
         capture("settings-second-save-before-result-assert.png")
         compose.runOnIdle {
             assertEquals("second save callback", 2, saves)
-            assertEquals("+972500000001", saved?.phone)
+            assertEquals("+12025550101", saved?.phone)
             // The user never touched the credential fields: they stay stored.
             assertEquals("synthetic-api-pass", saved?.municipalPassword)
             assertEquals("synthetic-subscription-key", saved?.municipalSubscriptionKey)

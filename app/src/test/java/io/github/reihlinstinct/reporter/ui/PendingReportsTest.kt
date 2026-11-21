@@ -26,4 +26,13 @@ class PendingReportsTest {
         val records = listOf(record("a", "d"), record("b", null))
         assertEquals(records, pendingReports(records, emptySet()))
     }
+
+    @Test fun acceptedStableIdentityHidesEveryRevisionButNotAnotherReport() {
+        val saved = record("accepted", null)
+        val newer = saved.copy(revision = 7L, reviewedDigest = "ready")
+        val similar = record("accepted-prefix", "ready")
+        assertEquals(listOf(similar), pendingReports(listOf(saved, newer, similar), setOf("accepted")))
+        assertEquals(listOf(saved, newer, similar), pendingReports(listOf(saved, newer, similar), setOf("other")))
+    }
+
 }

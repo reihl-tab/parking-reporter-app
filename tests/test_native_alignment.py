@@ -68,6 +68,19 @@ class NativeAlignmentTest(unittest.TestCase):
             self.assertEqual(0, result['libraries'])
             self.assertIn('device behavior unverified', result['scope'])
 
+    def test_bad_identity_and_header_versions_refuse_for_all_formats(self):
+        for wide in (True, False):
+            for endian in ('<', '>'):
+                data = elf(wide, endian)
+                for version in (0, 2, 255):
+                    with self.subTest(wide=wide, endian=endian, version=version):
+                        bad_identity = data[:6] + bytes([version]) + data[7:]
+                        with self.assertRaises(ValueError):
+                            check_elf(bad_identity)
+                        bad_header = data[:20] + struct.pack(endian + 'I', version) + data[24:]
+                        with self.assertRaises(ValueError):
+                            check_elf(bad_header)
+
 
 if __name__ == '__main__':
     unittest.main()

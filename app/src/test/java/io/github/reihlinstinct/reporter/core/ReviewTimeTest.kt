@@ -30,4 +30,15 @@ class ReviewTimeTest {
         for (bad in listOf("31/02/2026 12:00", "01/01/2026 24:00", "01/01/2026 12:00 PM", "2026-01-01T12:00:00Z"))
             assertNull(ReviewTime.toJerusalemIso(bad, null))
     }
+
+    @Test fun explicitOverlapOffsetsAreEvidenceAndNeverSilentlyDisambiguated() {
+        // Both offsets are valid occurrences of the same Jerusalem wall minute.
+        for (original in listOf("2026-10-25T01:30:47.123+03:00", "2026-10-25T01:30:47.123+02:00")) {
+            assertEquals("25/10/2026 01:30", ReviewTime.display(original))
+            assertEquals(original, ReviewTime.toJerusalemIso(ReviewTime.display(original), original))
+            assertNull(ReviewTime.toJerusalemIso("25/10/2026 01:31", original))
+        }
+        assertNull(ReviewTime.toJerusalemIso("25/10/2026 01:30", null))
+    }
+
 }

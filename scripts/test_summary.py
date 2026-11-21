@@ -5,7 +5,7 @@ instrumentation raw output (-r), unittest -v text, JaCoCo XML.
 Counts first, then failed and skipped with reasons, then a nested
 collapsible per-test list. --check exits 1 on failures or zero tests.
 """
-import argparse, glob, html, os, re, sys
+import argparse, glob, html, os, re, sys, math
 import xml.etree.ElementTree as ET
 
 def esc(text):
@@ -200,6 +200,10 @@ def main():
     parser.add_argument('--min-line-coverage', type=float, default=None, help='fail when the JaCoCo line coverage percentage is below this floor')
     parser.add_argument('--require-jacoco', action='store_true', help='fail when --jacoco is given but the report has no line counters')
     args = parser.parse_args()
+    if args.min_line_coverage is not None and (
+        not math.isfinite(args.min_line_coverage) or not 0 <= args.min_line_coverage <= 100
+    ):
+        parser.error('--min-line-coverage must be a finite percentage from 0 to 100')
     cases = []
     for pattern in args.junit:
         cases += load_junit(pattern)

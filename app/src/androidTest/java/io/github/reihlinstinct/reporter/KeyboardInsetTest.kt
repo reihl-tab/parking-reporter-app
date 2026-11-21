@@ -107,13 +107,27 @@ class KeyboardInsetTest {
         capture("shell-settings-real-ime-${fontScale}.png")
     }
 
-    @Test fun reviewPlateAndDescriptionKeepBothActionsAboveRealIme() {
+    @Test fun reviewPlateAndDescriptionKeepBothActionsAboveRealIme() = reviewKeyboardCase(1f)
+
+    @Test fun reviewPlateAndDescriptionAtDoubleFontKeepActionsAboveRealIme() {
+        org.junit.Assume.assumeTrue("200% proof is manual/weekly, not every PR",
+            InstrumentationRegistry.getArguments().getString("extendedKeyboardMatrix") == "1")
+        reviewKeyboardCase(2f)
+    }
+
+    private fun reviewKeyboardCase(fontScale: Float) {
         val initial = ReviewDraft(Evidence("ime-actions-synthetic", "a".repeat(64),
             "2026-01-01T12:00:00+02:00", 31.77, 35.21), "1234567", "רחוב בדיקה 1",
             "sidewalk_parking", "רכב 1234567 חונה על המדרכה", emptySet())
-        compose.setContent { AppTheme { ReviewScreen(initial, null, {}, {}, onSubmit = {},
-            topicSnapshot = syntheticCityTopics(), topicsAvailable = true,
-            registryLookup = { _, _ -> kotlinx.coroutines.awaitCancellation() }) } }
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                androidx.compose.ui.unit.Density(density.density, fontScale)) {
+                AppTheme { ReviewScreen(initial, null, {}, {}, onSubmit = {},
+                    topicSnapshot = syntheticCityTopics(), topicsAvailable = true,
+                    registryLookup = { _, _ -> kotlinx.coroutines.awaitCancellation() }) }
+            }
+        }
         compose.onNodeWithText("ערוך").performClick()
         for ((field, value) in listOf(
             "מספר לוחית (ספרות בלבד)" to "1234567",
@@ -125,7 +139,7 @@ class KeyboardInsetTest {
                 compose.onNodeWithText(action).performScrollTo().assertIsDisplayed()
                 assertAboveIme(action)
             }
-            capture("review-actions-real-ime-${field.hashCode()}.png")
+            capture("review-actions-real-ime-$fontScale-${field.hashCode()}.png")
         }
     }
 

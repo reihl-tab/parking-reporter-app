@@ -24,6 +24,8 @@ import org.junit.Test
  *    valid, and says next to the button exactly what is missing;
  *  - the passport field says inline why it blocks saving;
  *  - field errors are announced to screen readers (live region). */
+// Phone fixtures use NANPA fictitious/non-working 555-0100..0199 numbers.
+// https://www.nanpa.com/numbering/555-line-numbers
 class SettingsSaveGateTest {
     @get:Rule val compose = createComposeRule()
 
@@ -46,7 +48,7 @@ class SettingsSaveGateTest {
         compose.onNodeWithText("שם פרטי").performScrollTo().performTextInput("בדיקה")
         compose.onNodeWithText("שם משפחה").performScrollTo().performTextInput("מדווח")
         if (includeId) compose.onNodeWithText("מספר זהות").performScrollTo().performTextReplacement("000000018")
-        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("050-123-4567")
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("+12025550100")
         compose.onNodeWithText("אימייל").performScrollTo().performTextReplacement("synthetic@example.com")
     }
 
@@ -75,6 +77,8 @@ class SettingsSaveGateTest {
         // Finish the IME transition before scrolling to and asserting the reason.
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.waitForIdle()
+        compose.onNodeWithText("שם פרטי").assertTextContains("בדיקה")
+        screenshot("settings-save-missing-fields-before-scroll.png")
         val missingReason = compose.onNode(hasText("חסרים או לא תקינים", substring = true))
         // API 36 IME/insets may still animate after text input and the first scroll (#409).
         // Re-evaluate the same visibility requirement against the settled viewport, not a sleep
@@ -205,4 +209,26 @@ class SettingsSaveGateTest {
         // Still on Reports: the settings form never opened.
         compose.onNodeWithText("אמת זהות ושמור מוצפן").assertDoesNotExist()
     }
+
+    @Test fun legacyInvalidIdBlocksUnrelatedSaveUntilAnExplicitRepair() {
+        pinHebrew()
+        val legacy = ReporterSettings("בדיקה", "מדווח", "+12025550100", "000000019", "synthetic@example.invalid")
+        var saves = 0
+        compose.setContent { AppTheme { SettingsScreen(legacy, { _, _, _ -> saves++ }, {}) } }
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("+12025550101")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("מספר תעודת הזהות אינו תקין. בדוק את הספרות וספרת הביקורת.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("מספר זהות").performScrollTo().performTextClearance()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        // Blank means keep the legacy value, never silent replacement or deletion.
+        compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(0, saves) }
+        compose.onNodeWithText("מספר זהות").performScrollTo().performTextReplacement("000000018")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsEnabled()
+        compose.runOnIdle { assertEquals(0, saves) }
+        screenshot("legacy-id-explicit-repair.png")
+    }
+
 }

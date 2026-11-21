@@ -12,7 +12,7 @@ MAX_TOTAL = 512 * 1024 * 1024
 
 
 def check_elf(data):
-    if len(data) < 16 or data[:4] != b'\x7fELF' or data[4] not in (1, 2) or data[5] not in (1, 2):
+    if len(data) < 16 or data[:4] != b'\x7fELF' or data[4] not in (1, 2) or data[5] not in (1, 2) or data[6] != 1:
         raise ValueError('invalid ELF identity')
     endian = '<' if data[5] == 1 else '>'
     wide = data[4] == 2
@@ -20,6 +20,8 @@ def check_elf(data):
     if len(data) < 16 + struct.calcsize(header):
         raise ValueError('truncated ELF header')
     fields = struct.unpack_from(header, data, 16)
+    if fields[2] != 1:
+        raise ValueError('invalid ELF header version')
     offset, entry_size, count = fields[4], fields[8], fields[9]
     ph = endian + ('IIQQQQQQ' if wide else 'IIIIIIII')
     size = struct.calcsize(ph)

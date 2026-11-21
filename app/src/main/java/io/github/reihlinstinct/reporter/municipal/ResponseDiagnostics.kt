@@ -16,7 +16,9 @@ object ResponseDiagnostics {
             when (value) {
                 is JSONObject -> value.keys().forEach { rememberLeaves(value.opt(it)) }
                 is JSONArray -> for (i in 0 until value.length()) rememberLeaves(value.opt(i))
-                is String -> if (value.isNotEmpty()) foundSecrets += value
+                is String -> if (value.isNotEmpty()) {
+                    if (value.length < 4) exactNumericSecrets += value else foundSecrets += value
+                }
                 is Number -> {
                     exactNumericSecrets += value.toString()
                     if (value.toString().length >= 4) foundSecrets += value.toString()
