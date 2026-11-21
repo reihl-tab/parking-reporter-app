@@ -1,0 +1,99 @@
+"""Synthetic source/workflow contracts. No network, dispatch or live worker."""
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+import approved_batch_worker as w
+
+
+class SourceTest(unittest.TestCase):
+    def setUp(self):
+        self.now=datetime(2026,11,21,16,tzinfo=timezone.utc)
+        self.env=dict(GITHUB_REPOSITORY=w.REPOSITORY,GITHUB_REPOSITORY_ID=w.REPOSITORY_ID,
+                      GITHUB_ACTOR_ID=w.OWNER_ID,GITHUB_TRIGGERING_ACTOR='reihlinstinct',
+                      GITHUB_REF='refs/heads/main',GITHUB_EVENT_NAME='workflow_dispatch',GITHUB_RUN_ATTEMPT='1',
+                      GITHUB_SHA='a'*40,BATCH_CONFIRM='FILE_APPROVED_BATCH_ONCE',TRIAL_OTHER_WRITERS_FENCED='CONFIRMED',
+                      SUBMISSION_EXPIRES_AT=(self.now+timedelta(hours=1)).isoformat(),
+                      BATCH_PRIVATE_REF='b'*40,BATCH_PRIVATE_PATH='batches/synthetic/input.zip.enc',
+                      BATCH_APPROVED_OUTER_SHA256='c'*64)
+        self.checks=[dict(name=n,status='completed',conclusion='success') for n in w.REQUIRED_CHECKS]
+
+    def guard(self,changes=None,checks=None,head=None,total=None):
+        rows=self.checks if checks is None else checks
+        def read(path,env):
+            if path=='/git/ref/heads/main':return {'object':{'sha':head or 'a'*40}}
+            return dict(total_count=len(rows) if total is None else total,check_runs=rows)
+        original=w.pin_inputs
+        with patch.object(w,'pin_inputs',side_effect=lambda e:original(e,self.now)):
+            w.source_guard(dict(self.env,**(changes or {})),read)
+
+    def test_main_new_owner_dispatch_requires_exact_green_source_no_branch_or_pr(self):self.guard()
+
+    def test_fork_pr_mirror_rerun_wrong_actor_and_unfenced_refused(self):
+        for k,v in [('GITHUB_REPOSITORY','other/fork'),('GITHUB_REPOSITORY_ID','other'),
+                    ('GITHUB_EVENT_NAME','pull_request'),('GITHUB_EVENT_NAME','workflow_run'),
+                    ('GITHUB_REF','refs/heads/submission/abc'),('GITHUB_RUN_ATTEMPT','2'),
+                    ('GITHUB_ACTOR_ID','other'),('GITHUB_TRIGGERING_ACTOR','other'),
+                    ('BATCH_CONFIRM','FILE_ONE_APPROVED_CASE'),('TRIAL_OTHER_WRITERS_FENCED','NO')]:
+            with self.assertRaises(ValueError):self.guard({k:v})
+
+    def test_expiry_mutable_ref_path_and_digest_refused(self):
+        for k,v in [('SUBMISSION_EXPIRES_AT',self.now.isoformat()),
+                    ('SUBMISSION_EXPIRES_AT',(self.now+timedelta(hours=7)).isoformat()),
+                    ('SUBMISSION_EXPIRES_AT','2026-11-21T17:00:00'),
+                    ('BATCH_PRIVATE_REF','main'),('BATCH_PRIVATE_PATH','../input.zip.enc'),
+                    ('BATCH_PRIVATE_PATH','batches/x/input.zip'),('BATCH_APPROVED_OUTER_SHA256','wrong')]:
+            with self.assertRaises(ValueError):self.guard({k:v})
+
+    def test_red_missing_pending_truncated_or_stale_source_refused(self):
+        for kwargs in [dict(head='b'*40),dict(checks=self.checks[:-1]),dict(total=101),
+                       dict(checks=self.checks+[dict(name='other',status='in_progress',conclusion=None)]),
+                       dict(checks=self.checks+[dict(name='other',status='completed',conclusion='failure')])]:
+            with self.assertRaises(ValueError):self.guard(**kwargs)
+
+    def test_running_own_checks_do_not_deadlock(self):
+        self.guard(checks=self.checks+[dict(name=n,status='in_progress',conclusion=None)
+                                      for n in ('batch-source','submit-batch')])
+
+    def test_default_off_main_only_workflow_shared_writer_and_encrypted_cleanup(self):
+        # Text checks avoid an unpinned YAML test dependency.
+        text=(Path(__file__).resolve().parents[1]/'.github/workflows/approved-case-batch.yml').read_text()
+        for marker in ("vars.APPROVED_BATCH_ROUTE_ENABLED == 'APPROVED_BATCH_V1'",
+                       "github.ref == 'refs/heads/main'",'github.run_attempt == 1',
+                       'group: live-emulator-e2e','cancel-in-progress: false','environment: submission-no-review',
+                       'approved_batch_worker.py --source-only','approved_batch_worker.py',
+                       'up-bounded','if: always()','approved-case-batch-evidence.tgz.enc',
+                       'rm -rf /tmp/approved-case-batch','shred -u /tmp/approved-case-batch-evidence.tgz'):
+            self.assertIn(marker,text)
+        for refused in ('pull_request:','workflow_run:','original_sha256:','json_sha256:','outgoing_sha256:'):
+            self.assertNotIn(refused,text)
+        self.assertEqual(text.count('workflow_dispatch:'),1)
+
+
+class WorkerTest(unittest.TestCase):
+    def test_inactive_main_refuses_before_private_staging_or_any_transport(self):
+        with patch.object(w.sys,'argv',['worker']), patch.dict(w.os.environ,{},clear=True), \
+             patch.object(w,'source_guard') as guard, patch.object(w,'history_snapshot') as snapshot:
+            self.assertEqual(w.main(),1)
+            guard.assert_not_called();snapshot.assert_not_called()
+
+    def test_private_git_fetch_has_fixed_url_no_checkout_no_inherited_secrets(self):
+        import tempfile
+        env=dict(PATH='/synthetic/bin',BATCH_PRIVATE_CONTENTS_TOKEN='synthetic-token',UNRELATED_SECRET='do-not-inherit')
+        with tempfile.TemporaryDirectory() as directory, \
+             patch.object(w.subprocess,'run') as execute, patch.object(w,'Snapshot',side_effect=lambda path,sha:(path,sha)):
+            result=w.history_snapshot(Path(directory),env,['a'*40,'b'*40])
+            self.assertEqual(len(result),2)
+            self.assertEqual(execute.call_count,2)
+            command=execute.call_args_list[1].args[0]
+            self.assertEqual(command[-3:],['https://github.com/reihlinstinct/parking-reports.git','a'*40,'b'*40])
+            self.assertNotIn('checkout',command)
+            child=execute.call_args_list[1].kwargs['env']
+            self.assertNotIn('UNRELATED_SECRET',child)
+            self.assertNotIn('synthetic-token',' '.join(command))
+            self.assertEqual(child['GIT_CONFIG_VALUE_1'],'false')
+            self.assertEqual(child['GIT_CONFIG_VALUE_2'],'')
+            self.assertEqual(child['GIT_TERMINAL_PROMPT'],'0')
+
+
+if __name__=='__main__':unittest.main()

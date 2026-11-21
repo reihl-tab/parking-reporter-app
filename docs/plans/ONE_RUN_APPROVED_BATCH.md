@@ -72,3 +72,43 @@ results are a live municipal filing or a claim that the route is activated.
   performed merely to prove infrastructure readiness.
 
 The single-report fallback remains available and rollback PR #683 is untouched.
+
+## Stacked package/transport/dispatch implementation
+
+The next slice adds `ApprovedCaseBatchBridge`, the strict flat ZIP loader,
+read-only current archive/ledger reconciliation and the main-only worker and
+workflow. These are still default-off: the repository variable
+`APPROVED_BATCH_ROUTE_ENABLED` must equal `APPROVED_BATCH_V1`, both before
+execution secrets and inside the worker. This PR does not set that variable.
+
+The package contains `manifest.json` with `schemaVersion: 1` and `cases`.
+Each case gives `trialSha256`, `originalSha256`, `outgoingSha256`; its three
+files are `cases/000/trial.json`, `cases/000/original.jpg`, and
+`cases/000/photos/approved.jpg`, followed by001 and so on. Inventory is exact;
+no author path, URL, script, directory entry, link or extra file is accepted.
+Original bytes and outgoing bytes are checked separately. The JVM fully decodes
+every approved JPEG during whole-batch preflight. Files are written only into
+validated report-ID subdirectories, never extracted from archive paths.
+
+The worker reads fixed private main/106-ledger refs, fetches those exact Git
+objects with no checkout/hooks or inherited unrelated secrets, and checks every
+historical canonical JSON scalar/hash, tracked image and encrypted API claim
+for original/transformed/exact-text aliases. These are conservative holds, not
+completion inferences. Corrupt/unreadable state and an additional unsupported
+live journal stop the run, never become empty history. The refs must remain
+unchanged until reservation starts; the shared exclusive writer fence then
+protects the reservation/write sequence. Claims stay in `api-trials` under the
+existing original hash, using create-once then exact-SHA CAS. Nothing is seeded.
+
+The default-off workflow performs only the standalone JVM build, locked tooling,
+one VPN setup, one main-only batch worker and encrypted evidence cleanup. It
+uses the existing `live-emulator-e2e` concurrency group. Public dispatch inputs
+are opaque package pointers/digests and expiry/fence confirmation, never report
+text, plates, contact details or credentials. Failed/ambiguous runs cannot be
+re-run as a new attempt. Per-case encrypted durable claims remain the source of
+truth even if the final summary or artifact step fails.
+
+Remaining before activation: exact-head independent review/green CI of all
+slices, read-only readiness check against current private history, and a fresh
+owner-authorized batch with genuinely new reports. No code review, synthetic
+test, queue event or enabled variable supplies that report authority.

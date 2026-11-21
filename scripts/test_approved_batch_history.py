@@ -1,0 +1,65 @@
+"""Synthetic immutable Git history; no accounts, secrets or external calls."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from approved_batch_history import reconcile
+from audit_legacy_history import Snapshot
+from approved_case_batch import prepare
+from supervised_api_trial import encrypt_record
+from test_approved_case_batch import cases
+
+
+class HistoryTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
+        self.git('init','-q');self.git('config','user.name','Synthetic');self.git('config','user.email','test@example.invalid')
+        self.write('reports/old/report.json',json.dumps({'text':'old synthetic text'}).encode())
+        self.write('ledger.json',b'{"version":1,"photos":{},"reports":{}}')
+        self.trials=prepare(cases());self.password=b'synthetic-test-password'
+
+    def tearDown(self):self.temp.cleanup()
+    def git(self,*args):return subprocess.check_output(['git','-C',str(self.root),*args],stderr=subprocess.DEVNULL).decode().strip()
+    def write(self,path,raw):
+        p=self.root/path;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
+    def scan(self):
+        self.git('add','.');self.git('-c','commit.gpgsign=false','commit','-qm','synthetic')
+        snap=Snapshot(self.root,self.git('rev-parse','HEAD'))
+        return reconcile([snap,snap],self.trials,self.password)
+
+    def test_nonmatching_snapshot_is_read_only(self):
+        result=self.scan();self.assertGreater(result['checkedObjects'],0)
+        self.assertEqual(self.git('status','--porcelain'),'')
+
+    def test_original_transformed_text_and_ledger_aliases_hold_regardless_of_status(self):
+        for field,value in [('originalSha256',self.trials[0]['originalSha256']),
+                            ('photo_sha256',self.trials[0]['outgoingSha256']),
+                            ('anything',self.trials[0]['report']['text'])]:
+            self.write('app-reservations/held.json',json.dumps({'status':'unknown',field:value}).encode())
+            with self.assertRaises(ValueError):self.scan()
+
+    @unittest.skipUnless(importlib.util.find_spec('cryptography'), 'crypto coverage runs in pinned Python smoke environment')
+    def test_encrypted_claim_indexes_transformed_and_text_aliases(self):
+        record=dict(originalHash='a'*64,outgoingHash=self.trials[0]['outgoingSha256'],state='creating')
+        self.write('api-trials/'+'a'*64+'.aesgcm',encrypt_record(record,self.password))
+        with self.assertRaises(ValueError):self.scan()
+
+    def test_original_claim_filename_blocks_even_before_decrypt(self):
+        self.write('api-trials/'+self.trials[0]['originalSha256']+'.aesgcm',b'corrupt')
+        with self.assertRaises(ValueError):self.scan()
+
+    def test_bad_json_unreadable_claim_and_unhandled_journal_fail_closed(self):
+        for path,raw in [('reports/old/report.json',b'{'),
+                         ('api-trials/'+'b'*64+'.aesgcm',b'bad'),
+                         ('journal/live-batch.sqlite.aesgcm',b'bad')]:
+            self.write(path,raw)
+            with self.assertRaises(ValueError):self.scan()
+
+    def test_missing_ledger_never_means_empty(self):
+        (self.root/'ledger.json').unlink()
+        with self.assertRaises(ValueError):self.scan()
+
+
+if __name__=='__main__':unittest.main()
