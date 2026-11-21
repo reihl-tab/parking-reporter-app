@@ -76,21 +76,20 @@ def source_guard(env, read=github_read):
     policy = env.get('SUBMISSION_SOURCE_POLICY', 'current')
     need(policy in {'current', 'pinned-known-good'}, 'source policy refused')
     need(policy != 'pinned-known-good' or approved_source, 'explicit fallback SHA required')
+    need(policy != 'current' or not env.get('SUBMISSION_FALLBACK_PIN'), 'fallback pin requires explicit recovery policy')
     if approved_source:
         need(re.fullmatch('[0-9a-f]{40}', approved_source) and approved_source == env['GITHUB_SHA'],
              'approved green source SHA mismatch')
         if policy == 'pinned-known-good':
             # Explicit, fixed named recovery point. No arbitrary stale-source bypass.
-            ref = read('/git/ref/tags/' + KNOWN_GOOD_TAG, env)
-            need(ref.get('ref') == 'refs/tags/' + KNOWN_GOOD_TAG, 'fallback tag identity refused')
-            obj = ref.get('object', {})
-            if obj.get('type') == 'tag':
-                tag_sha = obj.get('sha', '')
-                need(re.fullmatch('[0-9a-f]{40}', tag_sha), 'fallback tag object refused')
-                tag = read('/git/tags/' + tag_sha, env)
-                need(tag.get('sha') == tag_sha and tag.get('tag') == KNOWN_GOOD_TAG,
-                     'fallback annotated tag identity refused')
-                obj = tag.get('object', {})
+            tag_sha = env.get('SUBMISSION_FALLBACK_PIN', '')
+            need(re.fullmatch('[0-9a-f]{40}', tag_sha), 'immutable fallback tag object SHA required')
+            # Address the annotated object, never a mutable tag-name ref. Renaming,
+            # moving or deleting a ref cannot silently select different source bytes.
+            tag = read('/git/tags/' + tag_sha, env)
+            need(tag.get('sha') == tag_sha and tag.get('tag') == KNOWN_GOOD_TAG,
+                 'fallback annotated tag identity refused')
+            obj = tag.get('object', {})
             need(obj.get('type') == 'commit' and obj.get('sha') == approved_source,
                  'source is not exact pinned known-good commit')
         else:

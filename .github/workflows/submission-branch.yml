@@ -18,6 +18,10 @@ name: One approved case from an ephemeral green source mirror
         options:
         - current
         - pinned-known-good
+      fallback_pin:
+        description: Full annotated recovery-tag object SHA, only for pinned-known-good
+        required: false
+        type: string
       private_ref:
         description: Immutable encrypted package commit
         required: true
@@ -72,6 +76,7 @@ jobs:
         GITHUB_TOKEN: ${{ github.token }}
         SUBMISSION_SOURCE_SHA: ${{ inputs.source_sha }}
         SUBMISSION_SOURCE_POLICY: ${{ inputs.source_policy || 'current' }}
+        SUBMISSION_FALLBACK_PIN: ${{ inputs.fallback_pin }}
         SUBMISSION_CONFIRM: ${{ inputs.confirm }}
         BATCH_PRIVATE_REF: ${{ inputs.private_ref }}
         BATCH_PRIVATE_PATH: ${{ inputs.private_path }}
@@ -124,6 +129,7 @@ jobs:
         GITHUB_TOKEN: ${{ github.token }}
         SUBMISSION_SOURCE_SHA: ${{ inputs.source_sha }}
         SUBMISSION_SOURCE_POLICY: ${{ inputs.source_policy || 'current' }}
+        SUBMISSION_FALLBACK_PIN: ${{ inputs.fallback_pin }}
         SUBMISSION_CONFIRM: ${{ inputs.confirm }}
         BATCH_PRIVATE_REF: ${{ inputs.private_ref }}
         BATCH_PRIVATE_PATH: ${{ inputs.private_path }}

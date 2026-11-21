@@ -102,17 +102,20 @@ working tree at `a9f65eea52c76a21ad110c78b6dfb4e86f3910e9`. That exact old
 code cannot accept an advanced main: it predates this recovery policy.
 
 A separately reviewed successor of that tree adds only this policy and is
-pinned, after technical CI and independent review, by the protected tag
-`route-known-good-executable-20261121`. Until that tag exists and points to a
-reviewed green commit, recovery dispatch refuses. The tag must be protected
-against update/deletion by an active tag ruleset before it is treated as ready.
-The owner can still change repository settings; this is accidental-drift
-protection, not a defense against a malicious repository administrator.
+pinned, after technical CI and independent review, by an annotated tag object named
+`route-known-good-executable-20261121`. Until that content-addressed object exists and points to a
+reviewed green commit, recovery dispatch refuses. Its full object SHA is kept
+with the commit SHA in the recovery record and supplied explicitly to dispatch.
+The guard addresses `/git/tags/<object-sha>`, never a mutable name ref. Moving or
+deleting a tag name cannot silently select new source bytes. No ruleset-admin
+access or paid service is required. This still trusts GitHub's object API and
+the owner selecting the documented pair, not arbitrary user-supplied code.
 
-Recovery runbook: resolve that executable tag to its full commit SHA, verify
-its protection, exact-head independent PASS and green technical checks, create
+Recovery runbook: read the documented immutable annotated-object SHA and full
+commit SHA, verify that exact object, exact-head independent PASS and green
+technical checks, create
 a new photo-bound `submission/<original-prefix>` mirror at that commit, then
-dispatch once with `source_policy=pinned-known-good` and `source_sha=<that SHA>`.
+dispatch once with `source_policy=pinned-known-good` and `source_sha=<that commit SHA>` plus `fallback_pin=<that annotated-object SHA>`.
 All the normal incident pins, writer fence, six-hour approval expiry, private
 claim/receipt checks and no-replay cleanup still apply. No code merge, Android
 rebuild or main-ancestry refresh is needed for that filing. The policy reads
