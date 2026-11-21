@@ -29,3 +29,11 @@ class UpgradeTestGateTest(unittest.TestCase):
                 with self.subTest(raw=raw), self.assertRaises(ValueError):
                     path.write_text(raw)
                     m.check(path, 'expected.Suite', 'expectedTest')
+
+    def test_success_cannot_hide_a_later_result_or_truncated_second_runner(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pathlib.Path(d) / 'instrumentation.txt'
+            for trailer in ('INSTRUMENTATION_CODE: 0\n', 'INSTRUMENTATION_CODE: -2\n',
+                            'INSTRUMENTATION_CODE: -1\n'):
+                path.write_text(self.log() + trailer)
+                with self.assertRaises(ValueError): m.check(path, 'expected.Suite', 'expectedTest')
