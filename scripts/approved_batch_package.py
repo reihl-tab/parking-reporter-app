@@ -42,7 +42,7 @@ def validate(path):
         for i in range(len(manifest['cases'])):
             expected.update(f'cases/{i:03d}/' + name for name in ('trial.json', 'original.jpg', 'photos/approved.jpg'))
         need(set(names) == expected, 'batch ZIP inventory refused')
-        cases, photos = [], []
+        cases, photos, photo_oids = [], [], {}
         for i, pin in enumerate(manifest['cases']):
             need(isinstance(pin, dict) and set(pin) == {'trialSha256', 'originalSha256', 'outgoingSha256'},
                  'batch case pin refused')
@@ -54,6 +54,9 @@ def validate(path):
                 need(archive.getinfo(member).file_size <= limit, 'batch case size refused')
                 parts[name] = archive.read(member)
                 need(hashlib.sha256(parts[name]).hexdigest() == pin[key], 'batch case bytes refused')
+                if name != 'trial.json':
+                    value = parts[name]
+                    photo_oids[pin[key]] = hashlib.sha1(b'blob '+str(len(value)).encode()+b'\x00'+value).hexdigest()
             raw = parts['trial.json']
             parsed = prepare([dict(trial=raw, jsonSha256=pin['trialSha256'])])[0]
             need(parsed['originalSha256'] == pin['originalSha256'] and
@@ -63,7 +66,7 @@ def validate(path):
             cases.append(dict(trial=raw, jsonSha256=pin['trialSha256']))
             photos.append(photo)
         trials = prepare(cases)  # Whole-batch duplicate/cross-identity checks.
-        return cases, trials, photos
+        return cases, trials, photos, photo_oids
 
 
 def stage_photos(root, trials, photos):

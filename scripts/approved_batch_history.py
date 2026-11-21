@@ -15,7 +15,7 @@ from supervised_api_trial import MAX_RECORD
 HEX = re.compile('[0-9a-f]{64}\\Z')
 PHOTOS = ('.jpg', '.jpeg', '.png', '.heic', '.webp')
 SCOPES = ('reports/', 'requests/', 'app-reservations/', '.106-state/', 'ledger/')
-MAX_TOTAL = 2 * 1024 * 1024 * 1024
+MAX_TOTAL = 100 * 1024 * 1024
 
 
 def decrypt_claim(blob, password):
@@ -30,7 +30,7 @@ def decrypt_claim(blob, password):
     return AESGCM(key).decrypt(data[16:28],data[28:],b'api-trial-record-v1')
 
 
-def reconcile(snapshots, trials, password):
+def reconcile(snapshots, trials, password, photo_oids):
     """Every canonical JSON scalar and tracked photo is an alias, not proof.
 
     Broad string hashing intentionally over-holds rather than guessing which
@@ -41,6 +41,10 @@ def reconcile(snapshots, trials, password):
     need(len(snapshots) == 2 and all(isinstance(s, Snapshot) for s in snapshots),
          'both private archive and ledger snapshots required')
     wanted_photos = {t[k] for t in trials for k in ('originalSha256', 'outgoingSha256')}
+    need(set(photo_oids) == wanted_photos and
+         all(isinstance(v, str) and re.fullmatch('[0-9a-f]{40}', v) for v in photo_oids.values()),
+         'validated original and outgoing object identities required')
+    wanted_oids = set(photo_oids.values())
     wanted_texts = {hashlib.sha256(t['report']['text'].encode()).hexdigest() for t in trials}
     seen, total = set(), 0
 
@@ -65,6 +69,9 @@ def reconcile(snapshots, trials, password):
             if path == 'journal/live-batch.sqlite.aesgcm':
                 need(False, 'additional live journal requires reconciliation support')
             if not (photo or document or claim): continue
+            # Identical bytes always have the same Git blob ID. Only matching
+            # candidates need downloading; verify their SHA256 before holding.
+            if photo and oid not in wanted_oids: continue
             need(mode in ('100644', '100755') and kind == 'blob', 'historical source is not regular')
             if claim:
                 identity = path.removeprefix('api-trials/').removesuffix('.aesgcm')

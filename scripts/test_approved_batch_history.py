@@ -1,4 +1,5 @@
 """Synthetic immutable Git history; no accounts, secrets or external calls."""
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -19,6 +20,7 @@ class HistoryTest(unittest.TestCase):
         self.write('reports/old/report.json',json.dumps({'text':'old synthetic text'}).encode())
         self.write('ledger.json',b'{"version":1,"photos":{},"reports":{}}')
         self.trials=prepare(cases());self.password=b'synthetic-test-password'
+        self.oids={t[k]:'c'*40 for t in self.trials for k in ('originalSha256','outgoingSha256')}
 
     def tearDown(self):self.temp.cleanup()
     def git(self,*args):return subprocess.check_output(['git','-C',str(self.root),*args],stderr=subprocess.DEVNULL).decode().strip()
@@ -27,7 +29,19 @@ class HistoryTest(unittest.TestCase):
     def scan(self):
         self.git('add','.');self.git('-c','commit.gpgsign=false','commit','-qm','synthetic')
         snap=Snapshot(self.root,self.git('rev-parse','HEAD'))
-        return reconcile([snap,snap],self.trials,self.password)
+        return reconcile([snap,snap],self.trials,self.password,self.oids)
+
+    def test_exact_original_bytes_hold_without_download_of_unrelated_history(self):
+        original=b'original0'
+        identity=hashlib.sha256(original).hexdigest()
+        self.assertEqual(identity,self.trials[0]['originalSha256'])
+        self.oids[identity]=hashlib.sha1(b'blob '+str(len(original)).encode()+b'\x00'+original).hexdigest()
+        self.write('reports/old/renamed-original.jpg',original)
+        with self.assertRaises(ValueError):self.scan()
+
+    def test_missing_original_or_outgoing_git_identity_refused(self):
+        self.oids.pop(next(iter(self.oids)))
+        with self.assertRaises(ValueError):self.scan()
 
     def test_nonmatching_snapshot_is_read_only(self):
         result=self.scan();self.assertGreater(result['checkedObjects'],0)

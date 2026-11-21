@@ -90,9 +90,11 @@ Original bytes and outgoing bytes are checked separately. The JVM fully decodes
 every approved JPEG during whole-batch preflight. Files are written only into
 validated report-ID subdirectories, never extracted from archive paths.
 
-The worker reads fixed private main/106-ledger refs, fetches those exact Git
-objects with no checkout/hooks or inherited unrelated secrets, and checks every
-historical canonical JSON scalar/hash, tracked image and encrypted API claim
+The worker reads fixed private main/106-ledger refs and complete recursive tree
+metadata, then fetches only canonical JSON, encrypted claims and matching image
+candidate blobs in one Git request. It never checks out or executes repo files
+and inherits no unrelated secrets. It checks every historical canonical JSON
+scalar/hash, exact tracked-image candidate and encrypted API claim
 for original/transformed/exact-text aliases. These are conservative holds, not
 completion inferences. Corrupt/unreadable state and an additional unsupported
 live journal stop the run, never become empty history. The refs must remain
@@ -112,3 +114,13 @@ Remaining before activation: exact-head independent review/green CI of all
 slices, read-only readiness check against current private history, and a fresh
 owner-authorized batch with genuinely new reports. No code review, synthetic
 test, queue event or enabled variable supplies that report authority.
+
+Read-only readiness found over2GiB of old images. The worker now computes Git
+blob IDs directly from each validated original/outgoing byte sequence and checks
+all historical tree entries for candidate matches. Identical bytes cannot have a
+different Git blob ID. Any candidate is still verified with SHA256 before being
+held, so Git SHA1 is a download filter, never the submission identity. It does
+not download unrelated historical photos. A fresh selective fetch of the live
+archive+ledger read899 objects/3,694,391bytes and completed reconciliation in4.2s
+locally using synthetic nonmatching identities, with no claims or city requests.
+This is a read-only plumbing check, not proof of a live batch submission.

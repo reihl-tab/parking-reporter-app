@@ -78,15 +78,19 @@ class WorkerTest(unittest.TestCase):
             guard.assert_not_called();snapshot.assert_not_called()
 
     def test_private_git_fetch_has_fixed_url_no_checkout_no_inherited_secrets(self):
-        import tempfile
+        import tempfile, io, json
         env=dict(PATH='/synthetic/bin',BATCH_PRIVATE_CONTENTS_TOKEN='synthetic-token',UNRELATED_SECRET='do-not-inherit')
+        tree=dict(truncated=False, tree=[dict(path='reports/synthetic/report.json', mode='100644',type='blob',sha='c'*40,size=100),
+                                       dict(path='reports/synthetic/old.jpg',mode='100644',type='blob',sha='d'*40,size=25000000)])
         with tempfile.TemporaryDirectory() as directory, \
-             patch.object(w.subprocess,'run') as execute, patch.object(w,'Snapshot',side_effect=lambda path,sha:(path,sha)):
-            result=w.history_snapshot(Path(directory),env,['a'*40,'b'*40])
+             patch.object(w.subprocess,'run') as execute, patch.object(w.urllib.request,'build_opener') as opener:
+            opener.return_value.open.side_effect=lambda *a,**k:io.BytesIO(json.dumps(tree).encode())
+            result=w.history_snapshot(Path(directory),env,['a'*40,'b'*40],{})
             self.assertEqual(len(result),2)
             self.assertEqual(execute.call_count,2)
             command=execute.call_args_list[1].args[0]
-            self.assertEqual(command[-3:],['https://github.com/reihlinstinct/parking-reports.git','a'*40,'b'*40])
+            self.assertEqual(command[-1],'https://github.com/reihlinstinct/parking-reports.git')
+            self.assertEqual(execute.call_args_list[1].kwargs['input'],('c'*40+'\n').encode())
             self.assertNotIn('checkout',command)
             child=execute.call_args_list[1].kwargs['env']
             self.assertNotIn('UNRELATED_SECRET',child)

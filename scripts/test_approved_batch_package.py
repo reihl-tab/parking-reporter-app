@@ -35,8 +35,12 @@ class PackageTest(unittest.TestCase):
 
     def test_three_cases_flat_inventory_and_private_per_case_stage(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d); c,t,p = validate(self.package(root,entries()))
+            root=Path(d); c,t,p,oids = validate(self.package(root,entries()))
             self.assertEqual(len(c), 3)
+            for i,trial in enumerate(t):
+                original=('synthetic original'+str(i)).encode()
+                for value,key in ((original,'originalSha256'),(p[i],'outgoingSha256')):
+                    self.assertEqual(oids[trial[key]],hashlib.sha1(b'blob '+str(len(value)).encode()+b'\x00'+value).hexdigest())
             target=root/'private';target.mkdir(mode=0o700)
             stage_photos(target,t,p)
             for trial,photo in zip(t,p):
@@ -73,7 +77,7 @@ class PackageTest(unittest.TestCase):
 
     def test_changed_staging_photo_or_symlink_ancestry_never_write(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);_,t,p=validate(self.package(root,entries()))
+            root=Path(d);_,t,p,oids=validate(self.package(root,entries()))
             target=root/'private';target.mkdir(mode=0o700)
             (target/'reports').symlink_to(root,target_is_directory=True)
             with self.assertRaises(ValueError):stage_photos(target,t,p)

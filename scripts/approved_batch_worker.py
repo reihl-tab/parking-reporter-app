@@ -69,7 +69,7 @@ def private_heads(env):
     return result
 
 
-def history_snapshot(root, env, heads):
+def history_snapshot(root, env, heads, photo_oids):
     destination = root / 'history.git'
     destination.mkdir(mode=0o700, exist_ok=False)
     # No shell, checkout, hooks, repo scripts, inherited credential helpers or
@@ -81,13 +81,55 @@ def history_snapshot(root, env, heads):
                      ('x-access-token:'+env['BATCH_PRIVATE_CONTENTS_TOKEN']).encode()).decode(),
                  GIT_CONFIG_KEY_1='http.followRedirects', GIT_CONFIG_VALUE_1='false',
                  GIT_CONFIG_KEY_2='credential.helper', GIT_CONFIG_VALUE_2='')
-    commands = [ ['git', '-c', 'init.templateDir=', 'init', '--bare', str(destination)],
-                 ['git', '-C', str(destination), 'fetch', '--depth=1', '--no-tags',
-                  'https://github.com/reihlinstinct/parking-reports.git', *heads] ]
-    for command in commands:
-        subprocess.run(command, check=True, env=child, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, timeout=180)
-    return [Snapshot(destination, sha) for sha in heads]
+    subprocess.run(['git','-c','init.templateDir=','init','--bare',str(destination)],
+                   check=True, env=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+    snapshots = []
+    # Tree metadata includes blob sizes without downloading photo bodies.
+    # git ls-tree -l on a partial clone would lazily fetch every old image.
+    for sha in heads:
+        need(re.fullmatch('[0-9a-f]{40}', sha), 'history commit identity refused')
+        request = urllib.request.Request('https://api.github.com/repos/reihlinstinct/parking-reports/git/trees/'+sha+'?recursive=1',
+            headers={'Authorization':'Bearer '+env['BATCH_PRIVATE_CONTENTS_TOKEN'],
+                     'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'})
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=45) as response:
+            raw = response.read(8*1024*1024+1)
+        need(len(raw) <= 8*1024*1024, 'history tree too large')
+        tree = json.loads(raw)
+        need(tree.get('truncated') is False and isinstance(tree.get('tree'), list) and
+             0 < len(tree['tree']) <= 50000, 'history tree incomplete')
+        snapshot = Snapshot.__new__(Snapshot)
+        snapshot.repo, snapshot.commit, snapshot.entries = str(destination), sha, {}
+        for row in tree['tree']:
+            path = row['path']
+            need(isinstance(path, str) and path not in snapshot.entries, 'history tree path invalid')
+            if row['type'] == 'tree': continue
+            need(isinstance(row.get('sha'), str) and re.fullmatch('[0-9a-f]{40}', row['sha']), 'history blob identity refused')
+            snapshot.entries[path] = (row['mode'],row['type'],row['sha'],row.get('size',-1))
+        snapshots.append(snapshot)
+    wanted = set(photo_oids.values())
+    objects = set()
+    from approved_batch_history import PHOTOS, SCOPES, MAX_TOTAL
+    size_total = 0
+    for snapshot in snapshots:
+        for path, (mode, kind, oid, size) in snapshot.entries.items():
+            scope = path.startswith(SCOPES)
+            claim = path.startswith('api-trials/') and path.endswith('.aesgcm')
+            document = path.endswith('.json') and (scope or '/' not in path) and path != 'addresses.json'
+            photo = scope and path.lower().endswith(PHOTOS) and oid in wanted
+            if not (claim or document or photo): continue
+            need(mode in ('100644', '100755') and kind == 'blob' and 0 <= size <= 25*1024*1024,
+                 'historical object refused')
+            if oid not in objects:
+                objects.add(oid); size_total += size
+    need(size_total <= MAX_TOTAL, 'history capacity refused')
+    # Fetch all needed reachable blobs in ONE bounded Git request, not one
+    # network call per old photograph or JSON. Never fetch unrelated media.
+    need(all(re.fullmatch('[0-9a-f]{40}', oid) for oid in objects), 'history object identity refused')
+    subprocess.run(['git','-C',str(destination),'fetch','--no-tags','--stdin',
+                    'https://github.com/reihlinstinct/parking-reports.git'],
+                   input=('\n'.join(sorted(objects))+'\n').encode(), env=child, check=True,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+    return snapshots
 
 
 def main():
@@ -109,12 +151,12 @@ def main():
         subprocess.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-md','sha256','-iter','200000',
                         '-in',str(root/'input.zip.enc'),'-out',str(root/'input.zip'),'-pass','env:TRIAL_DATA_KEY'],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
-        cases, trials, photos = validate(root/'input.zip')
+        cases, trials, photos, photo_oids = validate(root/'input.zip')
         stage_photos(root, trials, photos)
         heads = private_heads(env)
-        snapshots = history_snapshot(root, env, heads)
+        snapshots = history_snapshot(root, env, heads, photo_oids)
         password = env['TRIAL_DATA_KEY'].encode()
-        history = reconcile(snapshots, trials, password)
+        history = reconcile(snapshots, trials, password, photo_oids)
         need(private_heads(env) == heads, 'private history moved during scan')
         (root/'history-check.json.enc').write_bytes(encrypt_record(history, password))
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
