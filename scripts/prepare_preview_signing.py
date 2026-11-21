@@ -16,6 +16,8 @@ def prepare(directory):
     if not 1024 <= len(data) <= 65_536:
         raise ValueError('Preview signing material invalid')
     directory = Path(directory)
+    if any(part.is_symlink() for part in (directory, *directory.parents)):
+        raise ValueError('Preview signing directory must not contain links')
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory.chmod(0o700)
     destination = directory / 'preview.p12'
