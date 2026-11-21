@@ -99,6 +99,9 @@ jobs:
           /tmp/venv/bin/python scripts/run_unittest_file.py scripts/test_legacy_held_aliases.py
           /tmp/venv/bin/python scripts/test_supervised_api_trial.py
           /tmp/venv/bin/python scripts/test_approved_case_batch.py
+          /tmp/venv/bin/python scripts/test_approved_batch_package.py
+          /tmp/venv/bin/python scripts/test_approved_batch_history.py
+          /tmp/venv/bin/python scripts/test_approved_batch_worker.py
       - name: Regression test test summaries and strict installed-upgrade gates
         run: |
           python3 -m unittest discover -s tests -p 'test_test_summary.py' -v
