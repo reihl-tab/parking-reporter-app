@@ -60,6 +60,8 @@ def validate_package(path, pin, *, cable_hazard=False, abandoned_bicycle=False):
                             'coordinateX', 'coordinateY', 'plate', 'photos', 'eventType', 'subjectPath'}, 'hazard fields refused')
         else:
             need(r['subjectCode'] in {'1145', '1068'}, 'case topic/plate refused')
+            need(set(r) == {'reportId', 'text', 'subjectCode', 'streetCode', 'streetName',
+                            'houseNumber', 'coordinateX', 'coordinateY', 'plate', 'photos'}, 'case fields refused')
     need(r['photos'] == [{'path': 'photos/approved.jpg', 'sha256': pin['outgoingSha256']}], 'case photo binding refused')
     return trial, photo
 

@@ -24,3 +24,11 @@ vehicle extension avoids mixing that unresolved policy into an urgent1068report.
 Require normal full green technical CI and independent exact-head review. Do not
 merge into683 or change its head. Do not merge rollback code into main. Only an
 explicitly approved green source can back a new one-photo ephemeral mirror.
+
+## Catalog verification limit (#715)
+The 1068 guard currently verifies catalog names, not the complete ancestor path.
+A category moved under another parent can therefore still satisfy that name-only
+check. This is not full routing-identity verification. Before any future 1068
+execution, verify the current full catalog path independently or add a reviewed
+path pin from that verified catalog. This change does neither and activates
+nothing. Unknown Python package fields now refuse before any municipal port.
