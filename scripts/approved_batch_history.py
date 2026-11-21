@@ -77,6 +77,8 @@ def reconcile(snapshots, trials, password, photo_oids):
                 identity = path.removeprefix('api-trials/').removesuffix('.aesgcm')
                 need(HEX.fullmatch(identity), 'private claim identity refused')
                 need(identity not in wanted_photos, 'original already held')
+            need(type(size) is int and 0 <= size <= (25 * 1024 * 1024 if photo else MAX_RECORD),
+                 'historical object size refused')
             if oid in seen: continue
             seen.add(oid); total += size
             need(0 <= total <= MAX_TOTAL, 'history capacity refused')

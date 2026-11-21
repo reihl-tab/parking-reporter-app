@@ -32,6 +32,25 @@ class PreviewSigningTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {'PREVIEW_SIGNING_STORE_B64': value}):
                 with self.assertRaises(ValueError): prepare(Path(d) / 'key')
                 self.assertFalse((Path(d) / 'key' / 'preview.p12').exists())
+    def test_linked_ancestor_refuses_before_key_write_or_permission_change(self):
+        data = b'synthetic-not-a-key' * 100
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d); real = root / 'real'; real.mkdir(mode=0o755); real.chmod(0o755)
+            link = root / 'linked'; link.symlink_to(real, target_is_directory=True)
+            with patch.dict(os.environ, {'PREVIEW_SIGNING_STORE_B64': base64.b64encode(data).decode()}):
+                with self.assertRaisesRegex(ValueError, 'links'): prepare(link / 'key')
+            self.assertEqual([], list(real.iterdir()))
+            self.assertEqual(0o755, real.stat().st_mode & 0o777)
+            self.assertNotIn('PREVIEW_SIGNING_STORE_B64', os.environ)
+
+    def test_relative_parent_traversal_refuses_before_staging(self):
+        data = b'synthetic-not-a-key' * 100
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'unused' / '..' / 'key'
+            with patch.dict(os.environ, {'PREVIEW_SIGNING_STORE_B64': base64.b64encode(data).decode()}):
+                with self.assertRaisesRegex(ValueError, 'parents'): prepare(path)
+            self.assertEqual([], list(Path(d).iterdir()))
+
     def test_exact_single_signer_required(self):
         pin = 'a' * 64
         report = 'Signer #1 certificate SHA-256 digest: ' + pin + '\n'

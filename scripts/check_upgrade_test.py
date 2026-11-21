@@ -17,7 +17,8 @@ def check(path, suite, name):
     statuses = list(re.finditer(r'^INSTRUMENTATION_STATUS_CODE:.*$', raw, re.MULTILINE))
     ok = list(re.finditer(r'^OK \(1 test\)\s*$', raw, re.MULTILINE))
     result = list(re.finditer(r'^INSTRUMENTATION_CODE: -1\s*$', raw, re.MULTILINE))
-    if not statuses or len(ok) != 1 or len(result) != 1 or not statuses[-1].end() < ok[0].start() < result[0].start():
+    all_results = list(re.finditer(r'^INSTRUMENTATION_CODE:.*$', raw, re.MULTILINE))
+    if len(all_results) != 1 or not statuses or len(ok) != 1 or len(result) != 1 or not statuses[-1].end() < ok[0].start() < result[0].start():
         raise ValueError('upgrade proof footer ordering invalid')
     cases = load_instrumentation(path)
     if len(cases) != 1 or (cases[0].suite, cases[0].name, cases[0].status) != (suite, name, 'passed'):

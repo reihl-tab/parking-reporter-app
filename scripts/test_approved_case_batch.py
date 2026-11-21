@@ -241,4 +241,21 @@ class BatchTest(unittest.TestCase):
         self.assertEqual(result[0]['report']['text'], 'synthetic1234567 0')
 
 
+    def test_lost_writer_fence_at_each_guard_stops_all_later_effects(self):
+        baseline = Harness(); baseline.run()
+        guard_count = baseline.events.count('guard')
+        self.assertGreater(guard_count, 3)
+        for stop in range(1, guard_count + 1):
+            h = Harness(); seen = [0]; effects_after_loss = []
+            def guard():
+                h.events.append('guard'); seen[0] += 1
+                if seen[0] == stop: raise ValueError('synthetic fence lost')
+            h.guard = guard
+            with self.assertRaises(ValueError): h.run()
+            self.assertEqual(stop, seen[0])
+            self.assertEqual('guard', h.events[-1])
+            self.assertLessEqual(h.create_count, 3)
+        # This proves callback ordering, never an actual external writer fence.
+
+
 if __name__ == '__main__': unittest.main()

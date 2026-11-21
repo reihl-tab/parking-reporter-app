@@ -39,3 +39,20 @@ wrong-token, redirected endpoint and stale-CAS cases. Remove old injection only
 after recovery and rollback are arranged. A failed negative test must not become
 a municipal dispatch or a claim reset. Actual token scope is still an open
 operational check, not a completed acceptance item.
+
+
+## Encryption domains (#608)
+
+Claim v1, journal v1/v2 and evidence archives still consume existing data-key
+material. Claim/journal use different envelope magic and authenticated context;
+the offline cross-decoder regression proves format substitution refuses. It does
+not prove independently derived keys. Evidence CBC is a separate compatibility
+boundary, not authenticated by that test.
+
+A future migration should derive fixed UTF-8 domain keys from a versioned random
+master using HKDF-SHA256: separate claim, journal and evidence labels. New envelope
+versions must identify the derivation, not infer it from decrypt success. Preserve
+legacy readers and encrypted originals until recovery is verified. Inventory all
+readers first, exercise old-read/new-write and wrong-domain rejection with fixed
+synthetic vectors, and obtain approval before any key provisioning or ciphertext
+migration. No such transition is implemented or authorized by this assessment.

@@ -177,6 +177,20 @@ class ApiBatchTest(unittest.TestCase):
         self.assertEqual('attaching', self.journal.state('synthetic-b'))
         self.assertEqual(2, sum(e[0] == 'create' for e in self.events))
 
+    def test_server_acceptance_then_timeout_holds_all_remaining_reports(self):
+        accepted = []
+        def accepted_then_timeout(report):
+            accepted.append(report['reportId'])
+            raise TimeoutError('synthetic response lost after acceptance')
+        self.api.create = accepted_then_timeout
+        with self.assertRaises(TimeoutError): run_api_batch(self.journal, self.manifest, self.api)
+        self.assertEqual(['synthetic-a'], accepted)
+        self.assertEqual('creating', self.journal.state('synthetic-a'))
+        self.assertEqual('reserved', self.journal.state('synthetic-b'))
+        with self.assertRaises(InvalidBatch): run_api_batch(self.journal, self.manifest, self.api)
+        self.assertEqual(['synthetic-a'], accepted)
+        self.assertFalse(any(event[0] == 'attach' for event in self.events))
+
     def test_journal_ack_failure_before_each_write_prevents_that_write(self):
         for method, expected_creates, expected_attaches in [('reserve', 0, 0), ('begin_create', 0, 0),
                                                            ('begin_attachment', 2, 0)]:

@@ -50,6 +50,46 @@ class TrialTest(unittest.TestCase):
             self.assertNotIn(key, child)
             self.assertIn(key, env)
 
+    def test_all_private_input_claim_and_encryption_aliases_stay_out_of_bridge(self):
+        from supervised_api_trial import take_bridge_identity
+        private = {
+            'PRIVATE_LOOKUP_READ_TOKEN': 'synthetic-read-token',
+            'BATCH_PRIVATE_CONTENTS_TOKEN': 'synthetic-write-token',
+            'TRIAL_DATA_KEY': 'synthetic-data-key',
+            'GH_TOKEN': 'synthetic-account-token',
+            'GITHUB_TOKEN': 'synthetic-workflow-token',
+            'BATCH_PRIVATE_REF': 'a' * 40,
+            'BATCH_PRIVATE_PATH': 'synthetic-private-path',
+        }
+        env = dict(private, J106_APP_PASSWORD='synthetic-city-password', PATH='/synthetic/bin')
+        child = take_bridge_identity(env)
+        self.assertEqual({'J106_APP_PASSWORD': 'synthetic-city-password', 'PATH': '/synthetic/bin'}, child)
+        self.assertEqual(private, {key: env[key] for key in private})
+        self.assertNotIn('J106_APP_PASSWORD', env)
+        self.assertTrue(set(private).isdisjoint(child))
+
+    def test_preflight_and_create_mutations_cannot_change_approved_report(self):
+        import copy
+        from supervised_api_trial import execute_trial
+        report = dict(reportId='synthetic', photos=[dict(path='photos/approved.jpg', sha256='b' * 64)])
+        original = copy.deepcopy(report)
+        records, calls = [], []
+        class Claim:
+            def save(self, value): records.append(copy.deepcopy(value))
+        class Api:
+            def preflight(self, values): values[0]['reportId'] = 'mutated-preflight'
+            def create(self, value):
+                calls.append(copy.deepcopy(value)); value['reportId'] = 'mutated-create'
+                return dict(CaseIdInCRM='synthetic-case', WebCaseIdInCRM='synthetic-web')
+            def attach(self, case, value, photo):
+                calls.append(copy.deepcopy(value)); value['reportId'] = 'mutated-attach'
+                return True
+        result = execute_trial(report, 'a' * 64, 'b' * 64, Claim(), Api(), 'synthetic-run')
+        self.assertEqual(original, report)
+        self.assertEqual([original, original], calls)
+        self.assertTrue(all(value['report'] == original for value in records))
+        self.assertEqual('complete', result['state'])
+
     def test_success_has_durable_intent_before_each_write_and_exact_receipts(self):
         result = self.run_trial()
         self.assertEqual([('preflight',), ('save', 'reserved'), ('save', 'creating'), ('create',),
@@ -149,6 +189,32 @@ class TrialTest(unittest.TestCase):
             self.assertIsNone(claim.revision)
             self.assertTrue(claim.poisoned)
 
+    def test_invalid_cas_revision_poisoned_without_request_or_create_downgrade(self):
+        from supervised_api_trial import PrivateTrialClaim
+        class Never:
+            def open(self, *args, **kwargs):
+                raise AssertionError('invalid CAS must not reach a transport')
+        for bad in ('', 'g' * 40, 'A' * 40, 7, False):
+            claim = PrivateTrialClaim('a' * 64, 'synthetic-token', b'synthetic-password', Never())
+            claim.revision = bad
+            with self.assertRaises(ValueError): claim.save({'state': 'creating'})
+            self.assertTrue(claim.poisoned)
+            with self.assertRaises(ValueError): claim.save({'state': 'creating'})
+
+    def test_remote_acceptance_followed_by_timeout_is_poisoned_and_never_replayed(self):
+        from supervised_api_trial import PrivateTrialClaim
+        accepted = []
+        class AcceptedThenTimeout:
+            def open(self, request, **kwargs):
+                accepted.append(request.data)
+                raise TimeoutError('synthetic transport loss after server acceptance')
+        claim = PrivateTrialClaim('a' * 64, 'synthetic-token', b'synthetic-password', AcceptedThenTimeout())
+        for state in ('creating', 'creating', 'reserved'):
+            with self.assertRaises(ValueError): claim.save({'state': state})
+        self.assertEqual(1, len(accepted))
+        self.assertTrue(claim.poisoned)
+        self.assertIsNone(claim.revision)
+
     def test_activation_refuses_wrong_package_expiry_and_coordinate_envelope(self):
         from datetime import datetime, timezone
         config = json.loads((Path(trial.__file__).parent / 'supervised_trial_activation.json').read_text())
@@ -171,6 +237,23 @@ class TrialTest(unittest.TestCase):
                 (31.8, 35.350001), (float('inf'), 35.2), (31.8, False)]:
             with self.assertRaises(ValueError):
                 trial.validate_trial_coordinates(dict(self.report, latitude=lat, longitude=lon))
+
+    def test_gps_only_envelope_huge_numbers_are_constant_typed_refusals(self):
+        from supervised_api_trial import validate_trial_coordinates
+        from live_batch_input import InvalidBatch
+        for axis in ('latitude', 'longitude'):
+            for sign in (-1, 1):
+                report = dict(latitude=31.77, longitude=35.21, subjectCode='1137')
+                report[axis] = sign * 10 ** 400
+                with self.assertRaisesRegex(InvalidBatch, '^trial coordinate envelope refused$'):
+                    validate_trial_coordinates(report)
+
+    def test_activation_naive_clock_is_typed_refusal_not_implicit_local_timezone(self):
+        from datetime import datetime
+        from supervised_api_trial import validate_activation
+        from live_batch_input import InvalidBatch
+        with self.assertRaisesRegex(InvalidBatch, '^trial clock unavailable$'):
+            validate_activation({}, datetime(2026, 1, 1))
 
     def test_expiry_at_each_write_boundary_stops_without_replay(self):
         from datetime import datetime, timezone

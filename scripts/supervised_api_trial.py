@@ -1,5 +1,6 @@
 """One inactive supervised API trial. No retry/resume/fallback or implicit claim reset."""
 import base64
+import copy
 import hashlib
 import json
 import os
@@ -46,7 +47,7 @@ class PrivateTrialClaim:
     """
     def __init__(self, original_hash, token, password, opener=None):
         need(re.fullmatch('[0-9a-f]{64}', original_hash or ''), 'invalid original identity')
-        need(isinstance(token, str) and bool(token), 'trial private credential unavailable')
+        need(isinstance(token, str) and bool(token.strip()), 'trial private credential unavailable')
         self.url = 'https://api.github.com/repos/' + FIXED_REPOSITORY + '/contents/api-trials/' + original_hash + '.aesgcm'
         self.token, self.password, self.revision, self.poisoned = token, password, None, False
         self.opener = opener or urllib.request.build_opener(NoRedirect())
@@ -54,6 +55,8 @@ class PrivateTrialClaim:
     def save(self, record):
         need(not self.poisoned, 'trial claim held after uncertain persistence')
         try:
+            need(self.revision is None or (isinstance(self.revision, str) and
+                 re.fullmatch('[0-9a-f]{40}', self.revision) is not None), 'invalid claim revision')
             blob = encrypt_record(record, self.password)
             payload = dict(message='Persist encrypted supervised trial state [skip ci]', branch='main',
                            content=base64.b64encode(blob).decode())
@@ -95,21 +98,30 @@ def execute_trial(report, original_hash, outgoing_hash, claim, api, run_id, writ
     need(len(report.get('photos', [])) == 1 and report['photos'][0]['sha256'] == outgoing_hash,
          'exactly one approved outgoing photo required')
     need(api is not None and claim is not None, 'trial ports unavailable')
-    api.preflight([report])
+    # Isolate adapter preflight from the caller's approved report. Keep the actual
+    # effect input frozen even if the read-only port mutates its private copy.
+    report = copy.deepcopy(report)
+    frozen = json.dumps(report, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    api.preflight([copy.deepcopy(report)])
+    def unchanged():
+        need(json.dumps(report, sort_keys=True, separators=(',', ':'), allow_nan=False) == frozen,
+             'trial report changed after approval')
     record = dict(schemaVersion=1, originalHash=original_hash, outgoingHash=outgoing_hash,
                   report=report, runId=run_id, state='reserved')
     claim.save(record)
     record['state'] = 'creating'
     claim.save(record)
     write_guard()
-    case = api.create(report)
+    unchanged()
+    case = api.create(copy.deepcopy(report))
     need(attachable_receipt(case), 'trial case receipt not confirmed')
     record.update(case=case, state='created', municipalCreateAccepted=True, noReplay=True, photoAttached=False)
     claim.save(record)
     record['state'] = 'attaching'
     claim.save(record)
     write_guard()
-    need(api.attach(case, report, report['photos'][0]) is True, 'trial attachment not confirmed')
+    unchanged()
+    need(api.attach(copy.deepcopy(case), copy.deepcopy(report), copy.deepcopy(report['photos'][0])) is True, 'trial attachment not confirmed')
     record.update(state='complete', photoAttached=True)
     claim.save(record)
     return record
@@ -146,7 +158,9 @@ def validate_activation(env, now=None):
     from datetime import datetime, timezone
     config = json.loads((Path(__file__).parent / 'supervised_trial_activation.json').read_text())
     now = now or datetime.now(timezone.utc)
-    need(now < datetime.fromisoformat(config['expiresAt']), 'single-trial authorization expired')
+    expiry = datetime.fromisoformat(config['expiresAt'])
+    need(now.utcoffset() is not None and expiry.utcoffset() is not None, 'trial clock unavailable')
+    need(now < expiry, 'single-trial authorization expired')
     for key, field in [('BATCH_PRIVATE_REF', 'privateCommit'), ('BATCH_PRIVATE_PATH', 'batchPath'),
                        ('BATCH_APPROVED_OUTER_SHA256', 'outerSha256')]:
         need(env.get(key) == config[field], 'not the one approved trial package')
@@ -178,8 +192,8 @@ def validate_trial_coordinates(report):
     import math
     lat, lon = report['latitude'], report['longitude']
     need(type(lat) in (int, float) and type(lon) in (int, float) and
-         math.isfinite(lat) and math.isfinite(lon) and
-         31.65 <= lat <= 31.95 and 35.05 <= lon <= 35.35, 'trial coordinate envelope refused')
+         31.65 <= lat <= 31.95 and 35.05 <= lon <= 35.35 and
+         math.isfinite(lat) and math.isfinite(lon), 'trial coordinate envelope refused')
     need(report['subjectCode'] == '1137', 'only approved crosswalk topic permitted')
 
 

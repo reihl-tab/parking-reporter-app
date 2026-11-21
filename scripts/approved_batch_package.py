@@ -74,8 +74,21 @@ def stage_photos(root, trials, photos):
     need(len(trials) == len(photos) and 1 <= len(trials) <= LIMIT, 'batch photo inventory refused')
     need(root.is_dir() and not root.is_symlink() and root.resolve() == root.absolute() and
          not root.stat().st_mode & 0o077, 'private batch staging required')
+    # Validate the entire staging inventory before the first file effect.
+    from live_batch_input import identifier, digest
+    ids = set()
     for trial, photo in zip(trials, photos):
-        need(hashlib.sha256(photo).hexdigest() == trial['outgoingSha256'], 'staged photo changed')
+        need(isinstance(trial, dict) and isinstance(trial.get('report'), dict), 'staged report refused')
+        report = trial['report']
+        identifier(report.get('reportId'))
+        need(report['reportId'] not in ids, 'duplicate staged report')
+        ids.add(report['reportId'])
+        digest(trial.get('outgoingSha256'))
+        need(isinstance(photo, bytes) and len(photo) <= 1100000 and
+             hashlib.sha256(photo).hexdigest() == trial['outgoingSha256'], 'staged photo changed')
+        need(report.get('photos') == [{'path': 'photos/approved.jpg', 'sha256': trial['outgoingSha256']}],
+             'staged photo binding refused')
+    for trial, photo in zip(trials, photos):
         report = trial['report']
         parent = root / 'reports' / report['reportId'] / 'photos'
         # IDs came from prepare; still reject symlink ancestry before any write.

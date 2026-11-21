@@ -74,6 +74,9 @@ refresh an existing entry. When dependency graph coverage expands, review an
 intentional cache key-version change; never broaden restore prefixes. The cap
 remains 768 MiB, modules-2 only, with symlink refusal and strict bridge verification.
 
+Offline HIGH-first security hardening and its remaining acceptance gates are tracked in
+[the scoped batch map](docs/plans/HIGH_SECURITY_HARDENING_2026_11_21.md).
+These regressions do not activate any filing route or close broader live-proof work.
 The [twenty-issue regression hardening scope](docs/plans/TWENTY_REGRESSION_HARDENING.md)
 records the next fixes/tests and the device, accessibility and coverage acceptance
 that remains unverified. It changes no live filing or activation setting.
