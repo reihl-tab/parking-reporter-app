@@ -49,14 +49,29 @@ class LocalTopicRanker(private val aliases: Map<String, List<String>> = emptyMap
         // Optimal-string-alignment distance: one adjacent transposition is one edit.
         internal fun distance(a: String, b: String): Int {
             if (kotlin.math.abs(a.length - b.length) > 1) return 2
-            val d = Array(a.length + 1) { IntArray(b.length + 1) }
-            for (i in 0..a.length) d[i][0] = i
-            for (j in 0..b.length) d[0][j] = j
-            for (i in 1..a.length) for (j in 1..b.length) {
-                d[i][j] = minOf(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + if (a[i-1] == b[j-1]) 0 else 1)
-                if (i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1]) d[i][j] = minOf(d[i][j], d[i-2][j-2] + 1)
+            // Only 0, 1, or more-than-one is used by ranking. A width-three
+            // diagonal band preserves adjacent transpositions without an n*n matrix.
+            val limit = 2
+            var older = IntArray(b.length + 1) { limit }
+            var previous = IntArray(b.length + 1) { minOf(it, limit) }
+            var current = IntArray(b.length + 1) { limit }
+            for (i in 1..a.length) {
+                // Only the previous band's adjacent cells can be read this row.
+                for (j in maxOf(0, i - 2)..minOf(b.length, i + 2)) current[j] = limit
+                current[0] = minOf(i, limit)
+                for (j in maxOf(1, i - 1)..minOf(b.length, i + 1)) {
+                    current[j] = minOf(limit, current[j - 1] + 1, previous[j] + 1,
+                        previous[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+                    if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                        current[j] = minOf(current[j], older[j - 2] + 1)
+                    }
+                }
+                val recycled = older
+                older = previous
+                previous = current
+                current = recycled
             }
-            return d[a.length][b.length]
+            return previous[b.length]
         }
     }
 }
