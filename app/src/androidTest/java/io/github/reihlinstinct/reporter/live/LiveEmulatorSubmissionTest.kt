@@ -284,7 +284,7 @@ class LiveEmulatorSubmissionTest {
                         null, "prepared" -> {
                             outcomeKnown = true
                             marker("SUBMIT_FAILED_PRE_CASE")
-                            throw AssertionError("submit failed before case creation - nothing reached the city")
+                            throw AssertionError("submit failed before case creation - contact may have been upserted; no case created")
                         }
                         else -> {
                             marker("OUTCOME_UNKNOWN")

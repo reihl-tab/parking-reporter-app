@@ -27,3 +27,9 @@ class LiveEmulatorApiTest(unittest.TestCase):
         self.assertIn('prior_photo" = "$APPROVED_PHOTO_SHA256_INPUT', text)
         self.assertIn('shred -u "$proof_record"', text)
         self.assertIn('fail closed', text)
+
+class PreCaseWordingTest(unittest.TestCase):
+    def test_prepared_refusal_does_not_deny_possible_contact_upsert(self):
+        text = (__import__('pathlib').Path(__file__).resolve().parents[1]/'app/src/androidTest/java/io/github/reihlinstinct/reporter/live/LiveEmulatorSubmissionTest.kt').read_text()
+        self.assertIn('contact may have been upserted; no case created', text)
+        self.assertNotIn('submit failed before case creation - nothing reached the city', text)
