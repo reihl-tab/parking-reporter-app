@@ -76,4 +76,17 @@ class HistoryTest(unittest.TestCase):
         with self.assertRaises(ValueError):self.scan()
 
 
+    def test_negative_bool_or_oversize_metadata_refuses_before_object_read(self):
+        self.git('add', '.'); self.git('-c', 'commit.gpgsign=false', 'commit', '-qm', 'synthetic')
+        commit = self.git('rev-parse', 'HEAD')
+        for size in (-1, True, 1024 * 1024 + 1):
+            snapshot = Snapshot(self.root, commit)
+            path = 'reports/old/report.json'
+            mode, kind, oid, _ = snapshot.entries[path]
+            snapshot.entries[path] = (mode, kind, oid, size)
+            snapshot.read = lambda *args: (_ for _ in ()).throw(AssertionError('invalid metadata must not read bytes'))
+            with self.assertRaisesRegex(ValueError, 'size refused'):
+                reconcile([snapshot, snapshot], self.trials, self.password, self.oids)
+
+
 if __name__=='__main__':unittest.main()
