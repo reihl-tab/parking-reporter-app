@@ -84,7 +84,11 @@ class HistoryTest(unittest.TestCase):
             path = 'reports/old/report.json'
             mode, kind, oid, _ = snapshot.entries[path]
             snapshot.entries[path] = (mode, kind, oid, size)
-            snapshot.read = lambda *args: (_ for _ in ()).throw(AssertionError('invalid metadata must not read bytes'))
+            read = snapshot.read
+            def guarded_read(requested, limit):
+                if requested == path: raise AssertionError('invalid metadata must not read bytes')
+                return read(requested, limit)
+            snapshot.read = guarded_read
             with self.assertRaisesRegex(ValueError, 'size refused'):
                 reconcile([snapshot, snapshot], self.trials, self.password, self.oids)
 
