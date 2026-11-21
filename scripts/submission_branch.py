@@ -46,7 +46,7 @@ def pin_inputs(env, now=None):
          'only a new manual dispatch is allowed')
     need(env.get('GITHUB_ACTOR_ID') == OWNER_ID and env.get('GITHUB_TRIGGERING_ACTOR') == 'reihlinstinct',
          'actor refused')
-    need(env.get('SUBMISSION_CONFIRM') == 'FILE_ONE_APPROVED_CASE' and
+    need(env.get('SUBMISSION_CONFIRM') in {'FILE_ONE_APPROVED_CASE', 'FILE_ONE_APPROVED_CABLE_HAZARD', 'FILE_ONE_APPROVED_ABANDONED_BICYCLE'} and
          env.get('TRIAL_OTHER_WRITERS_FENCED') == 'CONFIRMED', 'approval or writer fence missing')
     sha = env.get('GITHUB_SHA', '')
     need(re.fullmatch('[0-9a-f]{40}', sha), 'source SHA refused')
@@ -72,11 +72,23 @@ def pin_inputs(env, now=None):
 def source_guard(env, read=github_read):
     pin = pin_inputs(env)
     approved_source = env.get('SUBMISSION_SOURCE_SHA', '')
+    main = read('/git/ref/heads/main', env)['object']['sha']
     if approved_source:
         need(re.fullmatch('[0-9a-f]{40}', approved_source) and approved_source == env['GITHUB_SHA'],
              'approved green source SHA mismatch')
+        comparison = read('/compare/' + main + '...' + approved_source, env)
+        need(comparison.get('behind_by') == 0 and comparison.get('status') in {'ahead', 'identical'} and
+             comparison.get('merge_base_commit', {}).get('sha') == main,
+             'approved source does not contain current main')
+        review = read('/commits/' + approved_source + '/status', env)
+        statuses = review.get('statuses', [])
+        need(review.get('total_count') == len(statuses) and len(statuses) <= 100,
+             'independent source review evidence incomplete')
+        gates = [r for r in statuses if r.get('context') == 'Independent review gate']
+        need(len(gates) == 1 and gates[0].get('state') == 'success',
+             'explicit source lacks trusted exact-head independent PASS gate')
     else:
-        approved_source = read('/git/ref/heads/main', env)['object']['sha']
+        approved_source = main
     branch = read('/git/ref/heads/submission/' + pin['originalSha256'][:24], env)
     need(approved_source == env['GITHUB_SHA'] == branch['object']['sha'], 'branch is not exact approved source')
     checks = read('/commits/' + env['GITHUB_SHA'] + '/check-runs?per_page=100', env)
@@ -91,6 +103,14 @@ def source_guard(env, read=github_read):
     need(all(c.get('status') == 'completed' and c.get('conclusion') in GOOD for c in rows),
          'source technical CI is not green')
     return pin
+
+
+def bridge_mode(confirm):
+    modes = {'FILE_ONE_APPROVED_CASE': 'TWO_CAR_ONCE',
+             'FILE_ONE_APPROVED_CABLE_HAZARD': 'CABLE_HAZARD_ONCE',
+             'FILE_ONE_APPROVED_ABANDONED_BICYCLE': 'ABANDONED_BICYCLE_ONCE'}
+    need(confirm in modes, 'case mode refused')
+    return modes[confirm]
 
 
 def main():
@@ -116,9 +136,11 @@ def main():
         subprocess.run(['openssl', 'enc', '-d', '-aes-256-cbc', '-pbkdf2', '-md', 'sha256', '-iter', '200000',
                         '-in', str(root / 'input.zip.enc'), '-out', str(root / 'input.zip'), '-pass', 'env:TRIAL_DATA_KEY'],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
-        # The first version handles the existing exact numbered-address car
-        # schema only. Other report shapes fail closed, not silently converted.
-        trial, photo = validate_package(root / 'input.zip', pin)
+        # Parking stays unchanged. Cable hazards require a distinct dispatch confirmation
+        # and an exact event/category path, verified live again before any case write.
+        cable_hazard = env['SUBMISSION_CONFIRM'] == 'FILE_ONE_APPROVED_CABLE_HAZARD'
+        abandoned_bicycle = env['SUBMISSION_CONFIRM'] == 'FILE_ONE_APPROVED_ABANDONED_BICYCLE'
+        trial, photo = validate_package(root / 'input.zip', pin, cable_hazard=cable_hazard, abandoned_bicycle=abandoned_bicycle)
         (root / 'photos').mkdir(mode=0o700)
         (root / 'photos/approved.jpg').write_bytes(photo)
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -130,7 +152,7 @@ def main():
         keys = ('PATH', 'JAVA_HOME', 'J106_SUBSCRIPTION_KEY', 'J106_APP_USERNAME', 'J106_APP_PASSWORD',
                 'REPORTER_FIRST_NAME', 'REPORTER_LAST_NAME', 'REPORTER_PHONE', 'REPORTER_ID_NUMBER', 'REPORTER_EMAIL')
         child = {k: env[k] for k in keys if k in env}
-        child.update(CAR_CI_AUTHORIZED='TWO_CAR_ONCE', BATCH_PRIVATE_ROOT=str(root))
+        child.update(CAR_CI_AUTHORIZED=bridge_mode(env['SUBMISSION_CONFIRM']), BATCH_PRIVATE_ROOT=str(root))
         from live_batch_hybrid import BridgeAdapter
         cp = Path('app/build/batch-bridge/classpath.txt').read_text().strip()
         need(bool(cp), 'production bridge unavailable')

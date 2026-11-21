@@ -3,7 +3,7 @@ name: One approved case from an ephemeral green source mirror
   workflow_dispatch:
     inputs:
       confirm:
-        description: FILE_ONE_APPROVED_CASE
+        description: FILE_ONE_APPROVED_CASE, FILE_ONE_APPROVED_CABLE_HAZARD or FILE_ONE_APPROVED_ABANDONED_BICYCLE
         required: true
         type: string
       source_sha:
@@ -83,7 +83,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
       with:
         distribution: temurin
         java-version: '17'

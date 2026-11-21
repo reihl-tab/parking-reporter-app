@@ -7,15 +7,26 @@ Existing accepted cases must never be recreated or recovered by this lane.
 ## Branch and environment
 
 Create `submission/<first 24 hex characters of original photo SHA256>` at the
-approved fully green source commit. Leave `source_sha` blank to require current
-main, or explicitly pin the owner's selected green branch commit with its full
-40-character SHA. Moving main does not invalidate an explicitly pinned green
-source. The mirror must exactly match it and all technical checks on that source
-must have completed green; this is not permission to execute modified code. Make no code or data commits on it. Do not open a PR
-from it or merge it back to main. The immutable encrypted input stays in the
-existing private data repository; its exact ref, path and approved digests are
-manual workflow inputs. Do not put a plate, address, wording or photo in the
-public branch, inputs or logs.
+approved fully green source commit. Blank `source_sha` requires exact current
+main. An explicit full40hex source may select reviewed unmerged code, including
+its workflow and its own guard, with municipal credentials. This IS a broader
+trust decision than executing main. Its own guard cannot prove that decision.
+The operator must independently inspect the exact-head allowlisted formal PASS,
+source diff and technical CI before selecting it. Never infer approval from a
+field in a package, green tests alone, or the source's own claims.
+
+As defense in depth the existing guard additionally requires the selected source
+to contain current main (zero commits behind, matching merge base) and the exact
+source's `Independent review gate` status to be success. That status alone is
+not a separate security identity from other workflows, as the trusted-base gate
+itself documents. No auto-selection or auto-merge is added. If main moves beyond
+the selected source, refresh it and obtain fresh CI/review. This avoids executing
+an older source tree while claiming tests of its merge with newer main.
+
+The photo-bound mirror must exactly match the approved source. Make no code or
+data commits on it and do not open a PR from it or merge it back. The encrypted
+input stays in the fixed private repository. Only opaque ref/path/digest pins
+are public workflow inputs, never a plate, address, wording, photo or secret.
 
 The separate `submission-no-review` environment allows only the `submission/*`
 branch pattern and has no reviewer or wait timer. The protected main environment
@@ -28,16 +39,20 @@ private-token grant to use a broad account token as a shortcut.
 
 Dispatch `submission-branch.yml` from that fresh branch exactly once. Confirm
 `FILE_ONE_APPROVED_CASE`, the exclusive writer fence, all approved package
-pins, and a timezone-bearing expiry no more than six hours away. This
-lane supports the existing numbered-address car schema for sidewalk (1145) and
-red-white/no-stopping (1144) reports only. The exact selected code is preserved,
-plate/text binding remains required and the bridge verifies live catalog membership.
-Other categories refuse; this does not activate the parked general batch writer.
+pins, and a timezone-bearing expiry no more than six hours away. This first
+lane admits numbered-address vehicle reports for1144,1145 and1068, always
+preserving the selected topic and plate. The catalog must contain that topic.
+The separate `FILE_ONE_APPROVED_CABLE_HAZARD` confirmation admits only the exact
+cable event and captured path documented in `CABLE_HAZARD_ROUTE.md`; it maps to
+`CABLE_HAZARD_ONCE` in the JVM. This checks live catalog availability, not routing:
+Create sends code5164 only and the city chooses its bucket. Other categories
+refuse; this does not activate the parked general batch writer.
 
 Before execution secrets are used, check the exact repository and account IDs,
 manual-dispatch event, first attempt, branch/photo binding, source SHA equality
-with the approved source, and completed green technical checks on that source commit.
-The legacy independent-review commit status is not a submission gate. The
+with live main, and completed green technical checks on that main commit.
+The blank-source main path keeps its existing review semantics. An explicit
+unmerged source also needs the independent status described above. The
 same source and expiry checks run again before each municipal write.
 
 The dispatch does not run the Android, display or unit-test matrix again. It
@@ -69,7 +84,7 @@ operation, so this lane does not add a repository-write permission to CI.
 Only the verified owner account may dispatch. There are no PR, fork or
 pull_request_target triggers in this workflow. Fork authors and accounts
 without write access cannot create these branches in the owner's repository
-or receive its secrets. The source must equal the explicitly approved already-checked commit, not a
+or receive its secrets. The source must equal already-checked main, not a
 modified branch with a similar name. The private claim token is confined to
 the fixed private repository and is not passed to the municipal child process.
 

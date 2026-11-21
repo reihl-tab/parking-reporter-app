@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -39,6 +40,7 @@ ALLOWED_EXACT = {'hardware-qemu.ini', 'config.ini', 'provenance.json', 'screensh
 # Diagnostic labels are fixed vocabulary only, never raw directory/file names.
 # Recognition here is NOT permission to cache the file.
 KNOWN_REJECTED_METADATA = {
+    'qemu-version.txt': 'emulator_qemu_version_txt',
     'read-snapshot.txt': 'emulator_read_snapshot_txt',
     'qemu.log': 'emulator_qemu_log',
     'emulator.log': 'emulator_log',
@@ -143,7 +145,41 @@ def verify_manifest(manifest, expected_inputs: dict, now: datetime,
         raise CacheRejected('snapshot is older than 72 hours')
 
 
-def scan_tree(root: Path) -> None:
+def diagnose_qemu_version(path: Path) -> str:
+    """Classify only an exact producer metadata file, never emit its bytes.
+
+    Cap the read, refuse links and special files, and log only fixed labels.
+    The scanner separately permits only the observed exact_ascii_2 shape;
+    all other classifications remain rejections. Never remove or alter it.
+    """
+    if path.name != 'qemu-version.txt':
+        return 'not_exact_name'
+    descriptor = None
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode):
+            return 'not_regular'
+        if info.st_size > 16:
+            return 'over_16_bytes'
+        value = os.read(descriptor, 17)
+        if len(value) > 16:
+            return 'over_16_bytes'
+        if value == b'2':
+            return 'exact_ascii_2'
+        if value == b'2\n':
+            return 'exact_ascii_2_lf'
+        if not value:
+            return 'empty'
+        return 'other_bounded_value'
+    except OSError:
+        return 'unreadable'
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
+def scan_tree(root: Path, diagnose_clean_producer=False) -> None:
     """Reject anything in the tree that is not plain AVD content."""
     root = Path(root)
     if not root.is_dir() or root.is_symlink():
@@ -159,12 +195,23 @@ def scan_tree(root: Path) -> None:
             if count > MAX_FILES:
                 raise CacheRejected('too many files in cache tree')
             lower = name.lower()
+            # Clean producer run44884560876 observed exactly one ASCII byte2.
+            # Retain that metadata, but never turn its basename into a generic
+            # text allowlist. Use the same bounded/no-follow regular-file read
+            # during production AND restoration, regardless of diagnostic flag.
+            if name == 'qemu-version.txt' and diagnose_qemu_version(Path(dirpath) / name) == 'exact_ascii_2':
+                continue
             if lower in ALLOWED_EXACT:
                 continue
             if FORBIDDEN_NAMES.search(name) or lower.endswith(FORBIDDEN_SUFFIXES):
+                if diagnose_clean_producer:
+                    # Opt-in only for the clean, credential-free producer. Never read content.
+                    print('CLEAN-PRODUCER-REJECTED-BASENAME', json.dumps(name[:160], ensure_ascii=True))
+                    if name == 'qemu-version.txt':
+                        print('CLEAN-PRODUCER-QEMU-VERSION-SHAPE', diagnose_qemu_version(Path(dirpath) / name))
                 raise CacheRejected('forbidden file name in cache tree: ' + rejection_label(name))
         for d in dirnames:
-            if FORBIDDEN_NAMES.search(d):
+            if d.lower() == 'qemu-version.txt' or FORBIDDEN_NAMES.search(d):
                 raise CacheRejected('forbidden directory name in cache tree: ' + rejection_label(d))
 
 
@@ -233,6 +280,7 @@ def main(argv=None, env=None) -> int:
     sub.add_parser('key')
     p = sub.add_parser('write-manifest')
     p.add_argument('--avd-dir', required=True)
+    p.add_argument('--diagnose-clean-producer', action='store_true')
     p = sub.add_parser('verify')
     p.add_argument('--avd-dir', required=True)
     # Live consumers keep the default. Only the mock benchmark passes its own
@@ -247,7 +295,9 @@ def main(argv=None, env=None) -> int:
         avd = Path(args.avd_dir)
         manifest_path = avd / 'provenance.json'
         if args.cmd == 'write-manifest':
-            scan_tree(avd)
+            if args.diagnose_clean_producer and env.get('GITHUB_REF') != 'refs/heads/main':
+                raise CacheRejected('clean producer diagnostics require main')
+            scan_tree(avd, diagnose_clean_producer=args.diagnose_clean_producer)
             m = build_manifest(inputs, datetime.now(timezone.utc), env['GITHUB_REF'], env['GITHUB_SHA'])
             manifest_path.write_text(json.dumps(m, sort_keys=True, indent=1) + '\n')
             print('SNAPSHOT-MANIFEST-WRITTEN')

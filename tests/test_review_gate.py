@@ -30,7 +30,25 @@ class ReviewGateTest(unittest.TestCase):
         self.assertFalse(evaluate(HEAD, [tab, review(id=2, user={'login': 'reihl-tab'}, state='DISMISSED')])[0])
         self.assertFalse(evaluate(HEAD, [tab, review(id=2, user={'login': 'reihl-poke'}, state='CHANGES_REQUESTED')])[0])
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/review-gate.yml').read_text()
-        self.assertIn("REVIEWERS = {'reihl', 'reihl-poke', 'reihl-folk', 'reihl-tab'}", workflow)
+        self.assertIn("REVIEWERS = {'reihl', 'reihl-poke', 'reihl-folk', 'reihl-tab', 'reihl-pally'}", workflow)
+
+    def test_pally_exact_head_pass_is_accepted(self):
+        passed = review(user={'login': 'reihl-pally', 'type': 'User'})
+        self.assertTrue(evaluate(HEAD, [passed])[0])
+
+    def test_pally_cannot_review_own_pr(self):
+        passed = review(user={'login': 'reihl-pally', 'type': 'User'})
+        self.assertFalse(evaluate(HEAD, [passed], author='reihl-pally')[0])
+
+    def test_pally_stale_head_is_rejected(self):
+        passed = review(user={'login': 'reihl-pally', 'type': 'User'})
+        self.assertFalse(evaluate('b' * 40, [passed])[0])
+
+    def test_pally_later_findings_blocks_even_another_pass(self):
+        passed = review(user={'login': 'reihl-pally', 'type': 'User'})
+        findings = review(id=2, user={'login': 'reihl-pally', 'type': 'User'},
+                          body='Verdict: FINDINGS')
+        self.assertFalse(evaluate(HEAD, [passed, findings, review(id=3)])[0])
 
     def test_exact_head_and_latest_dismissal(self):
         self.assertTrue(evaluate(HEAD, [review()])[0])
@@ -115,6 +133,19 @@ class ReviewGateTest(unittest.TestCase):
         client = Fake(dismiss=True)
         gate.update(client, 123)
         self.assertEqual(client.statuses[-1], (HEAD, 'failure'))
+
+    def test_canonical_source_renderer_detects_any_allowlist_drift(self):
+        import importlib.util
+        root = Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("renderer", root / "scripts/ci/render_review_gate.py")
+        renderer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(renderer)
+        workflow = (root / ".github/workflows/review-gate.yml").read_text()
+        source = (root / "scripts/ci/review_gate.py").read_text()
+        self.assertEqual(workflow, renderer.render(workflow, source))
+        changed = source.replace("'reihl-pally'", "'synthetic-untrusted'")
+        self.assertNotEqual(workflow, renderer.render(workflow, changed))
+        with self.assertRaises(ValueError): renderer.render(workflow, source + "\nPYCODE\n")
 
     def test_workflow_has_no_pr_checkout_or_pr_script_import(self):
         root = Path(__file__).resolve().parents[1]

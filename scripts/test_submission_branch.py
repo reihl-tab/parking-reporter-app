@@ -19,10 +19,14 @@ class SourceTest(unittest.TestCase):
             APPROVED_TRIAL_JSON_SHA256='e'*64, APPROVED_OUTGOING_SHA256='f'*64)
         self.checks = [dict(name=n,status='completed',conclusion='success') for n in s.REQUIRED_CHECKS]
 
-    def guard(self, env=None, branch=None, main=None, checks=None, total=None):
+    def guard(self, env=None, branch=None, main=None, checks=None, total=None, comparison=None, review=None):
         rows = self.checks if checks is None else checks
         def read(path, env):
             if path == '/git/ref/heads/main': return {'object':{'sha':main or 'a'*40}}
+            if path.startswith('/compare/'):
+                return comparison if comparison is not None else dict(behind_by=0,status='ahead',merge_base_commit={'sha':main or 'a'*40})
+            if path.endswith('/status'):
+                return review if review is not None else dict(total_count=1,statuses=[dict(context='Independent review gate',state='success')])
             if path.startswith('/git/ref/heads/submission/'): return {'object':{'sha':branch or 'a'*40}}
             return dict(total_count=len(rows) if total is None else total, check_runs=rows)
         with patch.object(s,'pin_inputs',wraps=lambda e:s._real_pin(e,self.now)):
@@ -30,6 +34,23 @@ class SourceTest(unittest.TestCase):
 
     def test_exact_main_owner_new_dispatch_and_green_checks_pass(self):
         self.assertEqual(self.guard()['originalSha256'],'b'*64)
+
+    def test_cable_confirmation_and_exact_bridge_mapping(self):
+        env=dict(self.env,SUBMISSION_CONFIRM='FILE_ONE_APPROVED_CABLE_HAZARD')
+        self.assertEqual(self.guard(env)['originalSha256'],'b'*64)
+        self.assertEqual(s.bridge_mode(env['SUBMISSION_CONFIRM']),'CABLE_HAZARD_ONCE')
+        self.assertEqual(s.bridge_mode('FILE_ONE_APPROVED_CASE'),'TWO_CAR_ONCE')
+        for wrong in ('FILE_ONE_APPROVED_CABLE_HAZARD ', 'CABLE_HAZARD_ONCE', 'file_one_approved_cable_hazard'):
+            with self.assertRaises(ValueError):self.guard(dict(env,SUBMISSION_CONFIRM=wrong))
+            with self.assertRaises(ValueError):s.bridge_mode(wrong)
+
+    def test_bicycle_confirmation_keeps_all_source_boundaries(self):
+        env=dict(self.env,SUBMISSION_CONFIRM='FILE_ONE_APPROVED_ABANDONED_BICYCLE')
+        self.assertEqual(self.guard(env)['originalSha256'],'b'*64)
+        self.assertEqual(s.bridge_mode(env['SUBMISSION_CONFIRM']),'ABANDONED_BICYCLE_ONCE')
+        for change in [dict(GITHUB_ACTOR_ID='other'),dict(GITHUB_RUN_ATTEMPT='2'),
+                       dict(TRIAL_OTHER_WRITERS_FENCED='NO'),dict(APPROVED_ORIGINAL_SHA256='a'*64)]:
+            with self.assertRaises(ValueError):self.guard(dict(env,**change))
 
     def test_wrong_actor_fork_pr_rerun_main_or_unbound_branch_refused(self):
         for change in [dict(GITHUB_ACTOR_ID='other'),dict(GITHUB_TRIGGERING_ACTOR='other'),
@@ -52,6 +73,17 @@ class SourceTest(unittest.TestCase):
         with self.assertRaises(ValueError):self.guard(env,checks=self.checks[:-1])
         with self.assertRaises(ValueError):
             self.guard(env,checks=self.checks+[dict(name='extra',status='completed',conclusion='failure')])
+
+    def test_explicit_source_requires_current_main_ancestry_and_exact_review_gate(self):
+        env=dict(self.env,SUBMISSION_SOURCE_SHA='a'*40)
+        for comparison in [dict(behind_by=1,status='diverged',merge_base_commit={'sha':'d'*40}),
+                           dict(behind_by=0,status='ahead',merge_base_commit={'sha':'d'*40}), {}]:
+            with self.assertRaises(ValueError):self.guard(env,comparison=comparison)
+        for review in [dict(total_count=0,statuses=[]),dict(total_count=101,statuses=[]),
+                       dict(total_count=1,statuses=[dict(context='Independent review gate',state='pending')]),
+                       dict(total_count=1,statuses=[dict(context='Independent review gate',state='failure')]),
+                       dict(total_count=1,statuses=[dict(context='another check',state='success')])]:
+            with self.assertRaises(ValueError):self.guard(env,review=review)
 
     def test_red_pending_missing_or_truncated_main_evidence_refused(self):
         for kw in [dict(checks=self.checks[:-1]),dict(total=101),
