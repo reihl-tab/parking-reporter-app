@@ -128,14 +128,19 @@ def run_hybrid(journal, manifest, ui_report_ids, direct, ui):
     need(json.dumps(manifest, sort_keys=True, separators=(',', ':'), allow_nan=False) == expected,
          'hybrid manifest changed during preflight')
     manifest = copy.deepcopy(manifest)
-    journal.reserve(manifest)  # Durable whole batch before first write.
+    def unchanged():
+        need(json.dumps(manifest, sort_keys=True, separators=(',', ':'), allow_nan=False) == expected,
+             'hybrid manifest changed after reservation')
+    journal.reserve(copy.deepcopy(manifest))  # Never lend the effect plan to a port.
     for report in manifest['reports']:
         adapter = ui if lanes[report['reportId']] == 'ui' else direct
         rid = report['reportId']
         journal.begin_create(rid)
-        case = adapter.create(report)
+        unchanged()
+        case = adapter.create(copy.deepcopy(report))
         journal.record_case(rid, case)
         for photo in report['photos']:
             journal.begin_attachment(rid, photo['sha256'])
-            need(adapter.attach(case, report, photo) is True, 'attachment result not confirmed')
+            unchanged()
+            need(adapter.attach(copy.deepcopy(case), copy.deepcopy(report), copy.deepcopy(photo)) is True, 'attachment result not confirmed')
             journal.record_attachment(rid, photo['sha256'])

@@ -22,7 +22,7 @@ HIGH-first offline security hardening, separate from draft #727. Sixteen genuine
 
 ## Validation
 - [x] 344 Python script tests passed with JDK17, synthetic fixtures only.
-- [x] 251 repository tests passed.
+- [x] 251 repository tests passed under unittest discovery at36e2ec48; reviewer pytest discovery found322. Fresh combined delta unittest:598 tests passed (346 scripts +252 repository).
 - [x] Strict standalone Gradle dependency-verification build and tests passed, including real MockWebServer redirect checks.
 - [x] Repository foundation checker and `git diff --check` passed.
 - [ ] Exact-head CI fully green.
@@ -40,3 +40,25 @@ The KSP failure strings printed by Python tests are deliberate fake-runner fixtu
 - [x] Rotation N/A: no key/certificate provisioned or rotated. Staging hardening does not claim a race-proof filesystem sandbox.
 
 All issue references are scoped progress, not full acceptance. This PR does not authorize a future run or replace source-grounded approval. No APK delivery or merge is requested while draft/CI/review remain pending.
+
+
+## Review delta after36e2ec48
+
+Production hybrid effect ports now receive private copies at reserve/create/attach,
+and the original frozen plan is checked before each municipal effect. Synthetic
+mutating create/attach/reserve tests pin approved photo/text binding. This closes
+the callback-mutation gap, not an actual external writer fence.
+
+Preview-signing regressions now run explicitly in repository CI. Their mode test
+sets its expected mode explicitly so an earlier restrictive umask cannot change
+the result. Signing paths are made absolute and parent traversal refuses before
+staging; filesystem races are still outside this helper's guarantee.
+
+Test-runner counts differ: author unittest discovery at36e2ec48 ran251 repository
+tests; independent reviewer pytest discovery ran322. They are different discovery
+commands, not evidence of a lost71-test result. Fresh delta counts are reported
+with their exact runner below/through the PR body.
+
+Fresh combined delta validation:598 unittest tests passed in one process with JDK17,
+including script tests before preview-signing tests.14 hybrid and6 signing tests
+passed separately. pytest is not installed in this local validation environment.

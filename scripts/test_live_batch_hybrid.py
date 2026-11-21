@@ -132,4 +132,39 @@ class HybridTest(unittest.TestCase):
         self.assertFalse(any(e[0] in ('create', 'attach') for e in self.events))
 
 
+    def test_effect_ports_cannot_change_reserved_photo_or_text_binding(self):
+        approved = copy.deepcopy(self.m)
+        original_create = self.direct.create
+        original_attach = self.direct.attach
+        observed = []
+        def create(report):
+            case = original_create(report)
+            report['textSha256'] = 'd' * 64
+            report['photos'][0]['path'] = 'photos/unapproved.jpg'
+            return case
+        def attach(case, report, photo):
+            observed.append((copy.deepcopy(report), copy.deepcopy(photo)))
+            answer = original_attach(case, report, photo)
+            report['photos'].clear(); photo['sha256'] = 'e' * 64
+            case['WebCaseIdInCRM'] = 'mutated'
+            return answer
+        self.direct.create, self.direct.attach = create, attach
+        run_hybrid(self.j, self.m, ['a'], self.direct, self.ui)
+        self.assertEqual(approved, self.m)
+        self.assertEqual(approved['reports'][1], observed[0][0])
+        self.assertEqual(approved['reports'][1]['photos'][0], observed[0][1])
+        self.assertEqual('complete', self.j.state('b'))
+
+    def test_journal_receives_only_a_copy_of_the_frozen_effect_plan(self):
+        reserve = self.j.reserve
+        def mutating_reserve(manifest):
+            reserve(manifest)
+            manifest['reports'][1]['textSha256'] = 'd' * 64
+            manifest['reports'][1]['photos'].clear()
+        self.j.reserve = mutating_reserve
+        run_hybrid(self.j, self.m, ['a'], self.direct, self.ui)
+        self.assertIn(('attach', 'direct'), self.events)
+        self.assertEqual('complete', self.j.state('b'))
+
+
 if __name__ == '__main__': unittest.main()
