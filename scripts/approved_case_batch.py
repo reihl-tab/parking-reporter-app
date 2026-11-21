@@ -107,10 +107,9 @@ def run(cases, *, api, claim_factory, reconcile, guard, run_id):
                       runId=run_id, state='reserved')
         claim.save(copy.deepcopy(record))
         check()
-        reserved.append((claim, record))
+        reserved.append((claim, record, fingerprint(trial['report'])))
     results = []
-    for claim, record in reserved:
-        approved = fingerprint(record['report'])
+    for claim, record, approved in reserved:
 
         def write_guard():
             check()
