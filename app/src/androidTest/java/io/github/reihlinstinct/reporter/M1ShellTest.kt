@@ -368,6 +368,7 @@ class M1ShellTest {
         // Issue #295 (owner 2026-11-11): one field is not enough - the button
         // stays greyed, and the reason next to it names the missing fields.
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         // The reason text follows the keyboard/scroll settling; wait for it, then scroll and assert.
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("חסרים או לא תקינים", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
@@ -378,6 +379,8 @@ class M1ShellTest {
         compose.onNodeWithText("מספר זהות").performScrollTo().performTextReplacement("000000018")
         compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("050-123-4567")
         compose.onNodeWithText("אימייל").performScrollTo().performTextReplacement("synthetic@example.com")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.waitForIdle()
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("בדיקה", saved?.firstName) }
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()
