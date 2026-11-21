@@ -110,6 +110,17 @@ is fenced. Earlier partial acknowledgements do not establish completeness.
 
 ## Atomic activation configuration edits
 
+The selected [identifier disclosure boundary](TRIAL_IDENTIFIER_DISCLOSURE_DECISION.md)
+supersedes the publication advice below for future real inputs. Do not add new
+real private locators, commit IDs or incident-linked digests to public activation
+files. A new activation must wait for a separately reviewed implementation that
+keeps those bindings private while preserving immutable-input validation. The
+existing historical configuration is unchanged; do not redact only one side or
+weaken a checker to work around this pending migration.
+
+The following describes consistency in the existing historical contract only,
+not permission to publish new real pins:
+
 The historical activation JSON and workflow gate are a single reviewed change.
 If a future separately authorized activation requires new pins, edit both in the
 same commit, then run check_repository.py and test_supervised_api_trial.py.

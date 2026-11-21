@@ -23,7 +23,11 @@ record. Retain immutable identity checks at runtime; moving a pin out of public
 source must not turn a digest-bound input into an arbitrary mutable input.
 
 This is the selected publication policy, not its runtime implementation. Existing
-configuration and history remain unchanged by this PR.
+configuration and history remain unchanged by this PR. The older publication
+instructions under "Atomic activation configuration edits" in
+[the trial guide](SUPERVISED_API_TRIAL.md#atomic-activation-configuration-edits)
+are superseded for future real inputs: no new real pins go into public files,
+and a new activation waits for the reviewed private-binding implementation.
 
 ## Considered choices
 
@@ -39,7 +43,7 @@ configuration and history remain unchanged by this PR.
 
 Selected: option 2 for future records. The existing-exposure inventory scope is
 still unresolved. Do not delete history, rotate credentials,
-change environments or weaken identity checks under this decision proposal.
+change environments or weaken identity checks under this decision.
 
 ## Remaining acceptance
 
