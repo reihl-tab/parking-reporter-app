@@ -81,9 +81,24 @@ class DependencyCacheTests(unittest.TestCase):
     def test_cache_size_and_save_errors_are_nonfatal(self):
         for name in ['android.yml', 'api-bridge.yml']:
             text = (ROOT / '.github/workflows' / name).read_text()
-            for step in text.split('      - name: ')[1:]:
-                if 'id: dependency-cache-size' in step or 'uses: actions/cache/save@' in step:
-                    self.assertIn('continue-on-error: true', step)
+            guarded = [step for step in text.split('      - name: ')[1:]
+                       if 'id: dependency-cache-size' in step or 'uses: actions/cache/save@' in step]
+            self.assertEqual(len(guarded), 2, name)
+            for step in guarded:
+                self.assertIn('continue-on-error: true', step)
+
+    def test_production_cap_is_exact(self):
+        self.assertEqual(size.MAX_BYTES, 768 * 1024 * 1024)
+
+    def test_root_and_dangling_symlink_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            real = root / 'real'; real.mkdir()
+            (real / 'artifact.jar').write_bytes(b'abc')
+            link = root / 'linked'; link.symlink_to(real, target_is_directory=True)
+            self.assertFalse(size.eligible(link))
+            (real / 'dangling').symlink_to(root / 'missing')
+            self.assertFalse(size.eligible(real))
 
     def test_size_cap_empty_and_small(self):
         with tempfile.TemporaryDirectory() as tmp:
