@@ -4,6 +4,15 @@ Refs #560. This PR prepares the acceptance record. It contains no ciphertext,
 private locator, identity, contact information, photo, credential or data key.
 No private source was retrieved. No data update or live staging is claimed.
 
+## Approved approach, exact object still unresolved
+
+On 2026-11-21 the owner selected the recommended approach in the private
+conversation: one exact encrypted input with its matching pin, only after the
+source owner privately verifies it. This approves the approach, not an
+unidentified incident, destination or package. No private object or recipient
+was supplied by that decision. Preparation can continue; actual private access
+and transfer wait for the exact object and audience to be grounded.
+
 ## Separate preparation from execution
 
 The issue requests a single ciphertext update and explicitly separates dispatch.
