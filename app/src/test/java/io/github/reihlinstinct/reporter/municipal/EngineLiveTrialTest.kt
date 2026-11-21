@@ -98,6 +98,11 @@ class EngineLiveTrialTest {
                 .digest(photo.readBytes())
                 .joinToString("") { "%02x".format(it) }
 
+            val expectedPhoto = env("TRIAL_APPROVED_PHOTO_SHA256")
+            require(expectedPhoto.matches(Regex("[0-9a-f]{64}")) && photoSha == expectedPhoto) {
+                "approved photo digest mismatch - refusing to submit"
+            }
+
             val evidence = Evidence(
                 stableId = System.getenv("TRIAL_STABLE_ID") ?: "trial-report-1",
                 originalSha256 = photoSha,

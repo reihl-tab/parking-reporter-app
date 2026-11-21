@@ -13,6 +13,7 @@ REQUIRED = re.search(r'required=\((.*?)\)', SCRIPT.read_text(), re.S).group(1).s
 class TrialSubmitPreflightTest(unittest.TestCase):
     def run_script(self, overrides=None, absent=None):
         env = {'PATH': os.defpath, **{name: 'synthetic-sentinel-$-private' for name in REQUIRED}}
+        env['TRIAL_APPROVED_PHOTO_SHA256'] = 'a'*64
         env.update(overrides or {})
         if absent:
             env.pop(absent)
@@ -20,6 +21,16 @@ class TrialSubmitPreflightTest(unittest.TestCase):
         self.assertEqual(result.stderr, '')
         self.assertNotIn('synthetic', result.stdout)
         return result
+
+    def test_photo_binding_must_be_exact_lowercase_digest(self):
+        for value in ('a'*63, 'a'*65, 'A'*64, 'not-a-digest'):
+            result = self.run_script({'TRIAL_APPROVED_PHOTO_SHA256': value})
+            self.assertEqual(1,result.returncode)
+            self.assertEqual('TRIAL_RESULT PHOTO_BINDING_INVALID\n',result.stdout)
+        workflow=(ROOT/'.github/workflows/m0-engine-trial.yml').read_text()
+        self.assertIn('sha256sum --check --status',workflow)
+        source=(ROOT/'app/src/test/java/io/github/reihlinstinct/reporter/municipal/EngineLiveTrialTest.kt').read_text()
+        self.assertLess(source.index('photoSha == expectedPhoto'),source.index('val evidence = Evidence'))
 
     def test_all_present_blank_plate_allowed(self):
         result = self.run_script({'TRIAL_PLATE': ''})
