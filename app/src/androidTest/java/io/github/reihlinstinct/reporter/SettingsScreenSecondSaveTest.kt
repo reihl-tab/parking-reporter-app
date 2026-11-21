@@ -39,6 +39,10 @@ class SettingsScreenSecondSaveTest {
         compose.runOnIdle { assertEquals("first save callback", 1, saves) }
         compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("0500000001")
         capture("settings-second-save-before-edit-assert.png")
+        compose.waitUntil(5_000) {
+            compose.onNodeWithText("טלפון").fetchSemanticsNode().config[
+                androidx.compose.ui.semantics.SemanticsProperties.EditableText].text == "0500000001"
+        }
         compose.onNodeWithText("טלפון").assertTextContains("0500000001")
         compose.runOnIdle { assertEquals("Editing alone cannot save", 1, saves) }
         // Finish the IME transition before locating/tapping the scrolled save button.

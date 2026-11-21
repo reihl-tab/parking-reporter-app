@@ -57,7 +57,7 @@ class PassportLocalProfileTest {
         compose.runOnIdle { assertEquals(1, requests); assertEquals(0, saves); assertNotNull(authenticated) }
         // The host has not authenticated deletion yet. The local field must remain.
         compose.onNodeWithText(strings.t("settings.passport.number")).performScrollTo()
-            .assertTextContains("SYNTHETIC-PASSPORT")
+            .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("SYNTHETIC-PASSPORT")))
         compose.runOnIdle { authenticated!!.invoke() }
         compose.onNodeWithText(strings.t("settings.passport.number")).assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
         compose.runOnIdle { assertEquals(1, requests); assertEquals(0, saves) }
