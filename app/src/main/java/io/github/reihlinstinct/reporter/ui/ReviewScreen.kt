@@ -293,10 +293,15 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
         AlertDialog(onDismissRequest = { askAddressConsent = false },
             title = { Text(s.t("review.location.lookup_title")) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    // Each paragraph stays reachable at large font scales, while actions remain visible.
-                    s.t("review.edit.geocode_note").split(". ").forEachIndexed { index, paragraph ->
-                        Text(paragraph + if (index < s.t("review.edit.geocode_note").split(". ").lastIndex) "." else "")
+                val consentScroll = rememberScrollState()
+                val consentParagraphs = listOf("review.edit.geocode_note.p1", "review.edit.geocode_note.p2", "review.edit.geocode_note.p3")
+                    .map { s.t(it) }
+                Column {
+                    if (consentScroll.canScrollForward) {
+                        Text("↓", modifier = Modifier.testTag("address-consent-more"))
+                    }
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(consentScroll)) {
+                        consentParagraphs.forEach { Text(it) }
                     }
                 }
             },
