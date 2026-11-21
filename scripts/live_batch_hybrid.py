@@ -137,8 +137,8 @@ def run_hybrid(journal, manifest, ui_report_ids, direct, ui):
         rid = report['reportId']
         journal.begin_create(rid)
         unchanged()
-        case = adapter.create(copy.deepcopy(report))
-        journal.record_case(rid, case)
+        case = copy.deepcopy(adapter.create(copy.deepcopy(report)))
+        journal.record_case(rid, copy.deepcopy(case))
         for photo in report['photos']:
             journal.begin_attachment(rid, photo['sha256'])
             unchanged()

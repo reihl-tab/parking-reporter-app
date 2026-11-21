@@ -43,7 +43,7 @@ class PreviewSigningTest(unittest.TestCase):
             self.assertEqual(0o755, real.stat().st_mode & 0o777)
             self.assertNotIn('PREVIEW_SIGNING_STORE_B64', os.environ)
 
-    def test_relative_parent_traversal_refuses_before_staging(self):
+    def test_absolute_path_with_parent_component_refuses_before_staging(self):
         data = b'synthetic-not-a-key' * 100
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'unused' / '..' / 'key'
