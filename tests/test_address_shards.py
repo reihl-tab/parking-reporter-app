@@ -53,6 +53,14 @@ class ShardBuilderTest(unittest.TestCase):
             with self.subTest(coordinates=coordinates), self.assertRaises(ValueError):
                 target.build(self.dataset(),boundaries,allow_outside=True)
 
+    def test_altitude_and_zero_area_are_explicitly_refused(self):
+        for ring in ([[34,31,0],[36,31,0],[36,32,0],[34,31,0]],
+                     [[34,31],[35,31.5],[36,32],[34,31]]):
+            boundaries=self.boundaries()
+            boundaries['features'][0]['geometry']['coordinates']=[ring]
+            with self.assertRaises(ValueError):
+                target.build(self.dataset(),boundaries,allow_outside=True)
+
     def test_hole_excludes_interior_but_not_its_boundary(self):
         polygon=[[[34,31],[36,31],[36,32],[34,32],[34,31]],
                  [[34.5,31.25],[35.5,31.25],[35.5,31.75],[34.5,31.75],[34.5,31.25]]]

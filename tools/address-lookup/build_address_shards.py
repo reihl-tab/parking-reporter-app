@@ -74,6 +74,8 @@ def validate_polygons(polygons):
         for ring in rings:
             if not isinstance(ring, list) or len(ring) < 4:
                 raise ValueError('invalid polygon ring')
+            # This pinned routing format is intentionally 2D. Optional GeoJSON
+            # altitude is refused, not silently discarded from a new snapshot.
             for point in ring:
                 if (not isinstance(point, list) or len(point) != 2
                         or any(type(v) not in (int, float) for v in point)
@@ -82,6 +84,13 @@ def validate_polygons(polygons):
                     raise ValueError('invalid polygon coordinate')
             if ring[0] != ring[-1] or len({tuple(p) for p in ring}) < 3:
                 raise ValueError('invalid polygon ring')
+            # Translate before shoelace summation to reduce cancellation at
+            # geographic offsets. This is not a general topology validator.
+            x0, y0 = ring[0]
+            area = math.fsum((a[0]-x0)*(b[1]-y0)-(b[0]-x0)*(a[1]-y0)
+                             for a,b in zip(ring,ring[1:]))
+            if area == 0:
+                raise ValueError('zero-area polygon ring')
 
 
 def build(dataset, boundaries, allow_outside=False):

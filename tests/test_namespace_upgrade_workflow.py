@@ -4,6 +4,15 @@ import unittest
 
 
 class NamespaceUpgradeWorkflowTest(unittest.TestCase):
+    def test_signer_evidence_captures_both_streams_without_masking_exit(self):
+        workflow=pathlib.Path('.github/workflows/namespace-upgrade-proof.yml').read_text()
+        commands=[line for line in workflow.splitlines() if 'verify --print-certs' in line]
+        self.assertEqual(2,len(commands))
+        for command in commands:
+            self.assertTrue(command.endswith(' 2>&1'))
+            self.assertNotIn('||',command)
+            self.assertNotIn('| tee',command)
+
     def test_old_and_new_builds_share_signer_and_compare_certificate(self):
         workflow = pathlib.Path('.github/workflows/namespace-upgrade-proof.yml').read_text()
         builds = [line for line in workflow.splitlines() if 'sh gradlew --no-daemon assembleDebug assembleDebugAndroidTest' in line]

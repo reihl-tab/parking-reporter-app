@@ -50,8 +50,8 @@ jobs:
             sh gradlew --stop || true
             mkdir -p app/build/reports/namespace-upgrade
             python3 scripts/emulator_preflight.py --report-dir app/build/reports/namespace-upgrade
-            "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)" verify --print-certs upgrade-baseline/app/build/outputs/apk/debug/app-debug.apk > app/build/reports/namespace-upgrade/old-certificate.txt
-            "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)" verify --print-certs app/build/outputs/apk/debug/app-debug.apk > app/build/reports/namespace-upgrade/new-certificate.txt
+            "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)" verify --print-certs upgrade-baseline/app/build/outputs/apk/debug/app-debug.apk > app/build/reports/namespace-upgrade/old-certificate.txt 2>&1
+            "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)" verify --print-certs app/build/outputs/apk/debug/app-debug.apk > app/build/reports/namespace-upgrade/new-certificate.txt 2>&1
             python3 scripts/check_upgrade_certificates.py app/build/reports/namespace-upgrade/old-certificate.txt app/build/reports/namespace-upgrade/new-certificate.txt > app/build/reports/namespace-upgrade/matching-certificate-sha256.txt
             adb install -r upgrade-baseline/app/build/outputs/apk/debug/app-debug.apk
             adb install -r upgrade-baseline/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
