@@ -51,7 +51,7 @@ object ReviewRotationState {
     private var heldAt = 0L
     private var shellAt = 0L
 
-    private fun expired(at: Long) = clock() - at > MAX_AGE_MS
+    private fun expired(at: Long) = (clock() - at).let { it < 0 || it > MAX_AGE_MS }
 
     @Synchronized fun hold(value: Held) { held = value; heldAt = clock() }
 

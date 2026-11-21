@@ -56,4 +56,31 @@ class ResponseDiagnosticsTest {
         assertEquals("[body omitted: non-JSON]", ResponseDiagnostics.redactBody("password = rawsecret", emptyList()))
         assertEquals("[body omitted: size limit]", ResponseDiagnostics.redactBody("a".repeat(65_537), emptyList()))
     }
+
+    @Test fun shortStringSecretDoesNotDestroyDatesButExactEchoIsRemoved() {
+        val result = org.json.JSONObject(ResponseDiagnostics.redactBody(
+            """{"Token":"1","echo":"1","date":"2026-11-21","status":201,"Password":"xy","word":"oxygen"}""", emptyList()))
+        assertEquals("[REDACTED]", result.getString("Token"))
+        assertEquals("[REDACTED]", result.getString("echo"))
+        assertEquals("2026-11-21", result.getString("date"))
+        assertEquals(201, result.getInt("status"))
+        assertEquals("oxygen", result.getString("word"))
+        assertFalse(ResponseDiagnostics.redactBody("""{"echo":"x1x"}""", listOf("1")).contains("x1x"))
+    }
+
+    @Test fun shortDiscoveredSecretsUseExactLeafPolicyButExplicitSecretsStayGlobal() {
+        // Compatibility policy: discovered 1..3-character values redact exact
+        // leaves everywhere, not arbitrary substrings of unrelated diagnostics.
+        for (short in listOf("x", "xy", "xyz")) {
+            val raw = org.json.JSONObject().put("Token", short).put("exact", short)
+                .put("embedded", "before-" + short + "-after").toString()
+            val discovered = org.json.JSONObject(ResponseDiagnostics.redactBody(raw, emptyList()))
+            assertEquals("[REDACTED]", discovered.getString("Token"))
+            assertEquals("[REDACTED]", discovered.getString("exact"))
+            assertEquals("before-" + short + "-after", discovered.getString("embedded"))
+            val explicit = org.json.JSONObject(ResponseDiagnostics.redactBody(raw, listOf(short)))
+            assertEquals("before-[REDACTED]-after", explicit.getString("embedded"))
+        }
+    }
+
 }

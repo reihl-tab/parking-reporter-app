@@ -81,6 +81,19 @@ class TagIconThemeTest {
                         side.any { light(raster.getPixel(it, y)) < .2 })
                 }
             }
+            // Interior columns: supplement horizontal side silhouettes, not corner proof.
+            // Every selected column must contain a light exterior and colored inner
+            // contour near both ends, not merely an unrelated centre glyph.
+            for (fraction in listOf(.35, .65)) {
+                val x = (fraction * size).toInt()
+                val opaque = (0 until size).filter { Color.alpha(raster.getPixel(x, it)) >= 240 }
+                assertTrue("vertical contour must exist", opaque.size >= 4)
+                val band = maxOf(2, opaque.size / 3)
+                for (end in listOf(opaque.take(band), opaque.takeLast(band))) {
+                    assertTrue("light interior-column exterior", end.any { light(raster.getPixel(x, it)) > .8 })
+                    assertTrue("dark interior-column inner contour", end.any { light(raster.getPixel(x, it)) < .2 })
+                }
+            }
             raster.recycle()
         }
         compose.setContent {

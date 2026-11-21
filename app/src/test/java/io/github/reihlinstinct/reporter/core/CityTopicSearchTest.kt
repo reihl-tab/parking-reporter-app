@@ -115,4 +115,36 @@ class CityTopicSearchTest {
         assertFalse(TopicIdentity.needsPlate("municipal:1143"))
         assertNull(TopicIdentity.code("municipal:../bad"))
     }
+
+    @Test fun emptyAndPunctuationAliasesCannotMatchAnUnrelatedQuery() {
+        val topic = MunicipalSubject("1", "Lighting", listOf("Infrastructure", "Lighting"))
+        val ranker = LocalTopicRanker(mapOf("1" to listOf("", "   ", "---")))
+        assertTrue(ranker.search("unrelated", listOf(topic), emptyList()).isEmpty())
+        assertEquals(listOf(topic), ranker.search("lighting", listOf(topic), emptyList()))
+    }
+
+
+    @Test fun boundedDistanceMatchesReferenceForAllSmallStrings() {
+        fun reference(a: String, b: String): Int {
+            val d = Array(a.length + 1) { IntArray(b.length + 1) }
+            for (i in 0..a.length) d[i][0] = i
+            for (j in 0..b.length) d[0][j] = j
+            for (i in 1..a.length) for (j in 1..b.length) {
+                d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1,
+                    d[i - 1][j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
+                    d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+            }
+            return minOf(2, d[a.length][b.length])
+        }
+        val words = mutableListOf("")
+        var frontier = listOf("")
+        repeat(5) { frontier = frontier.flatMap { listOf(it + "a", it + "b") }; words += frontier }
+        for (a in words) for (b in words)
+            assertEquals("$a/$b", reference(a, b), LocalTopicRanker.distance(a, b))
+        val maximumName = "a".repeat(2_000)
+        assertEquals(1, LocalTopicRanker.distance(maximumName, maximumName.dropLast(1) + "b"))
+        assertEquals(2, LocalTopicRanker.distance(maximumName, "b".repeat(2_000)))
+    }
+
 }

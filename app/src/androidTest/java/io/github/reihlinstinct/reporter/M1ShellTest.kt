@@ -26,6 +26,8 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 
+// Phone fixtures use NANPA fictitious/non-working 555-0100..0199 numbers.
+// https://www.nanpa.com/numbering/555-line-numbers
 class M1ShellTest {
     @get:Rule val compose = createComposeRule()
     // Issue #115 PR-2a: with no stored choice the UI follows the system locale, which is
@@ -128,7 +130,7 @@ class M1ShellTest {
         compose.onNodeWithText("שם משפחה").performTextInput("מדווח")
         // Issue #295: the save button requires every reporter field filled and valid.
         compose.onNodeWithText("מספר זהות").performScrollTo().performTextReplacement("000000018")
-        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("050-123-4567")
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("+12025550100")
         compose.onNodeWithText("אימייל").performScrollTo().performTextReplacement("synthetic@example.com")
         compose.onNodeWithText("חיבור 106 מתקדם").performScrollTo().performClick()
         compose.onNodeWithText("מפתח מנוי").performScrollTo().performTextInput("synthetic-subscription-key")
@@ -368,6 +370,7 @@ class M1ShellTest {
         // Issue #295 (owner 2026-11-11): one field is not enough - the button
         // stays greyed, and the reason next to it names the missing fields.
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         // The reason text follows the keyboard/scroll settling; wait for it, then scroll and assert.
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("חסרים או לא תקינים", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
@@ -376,8 +379,10 @@ class M1ShellTest {
         reason.assertIsDisplayed()
         compose.onNodeWithText("שם משפחה").performTextInput("מדווח")
         compose.onNodeWithText("מספר זהות").performScrollTo().performTextReplacement("000000018")
-        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("050-123-4567")
+        compose.onNodeWithText("טלפון").performScrollTo().performTextReplacement("+12025550100")
         compose.onNodeWithText("אימייל").performScrollTo().performTextReplacement("synthetic@example.com")
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.waitForIdle()
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals("בדיקה", saved?.firstName) }
         compose.onNodeWithText("אמת זהות ושמור מוצפן").performScrollTo().assertIsNotEnabled()

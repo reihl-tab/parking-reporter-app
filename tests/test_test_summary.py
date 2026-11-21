@@ -71,6 +71,13 @@ class JacocoRequirementTest(unittest.TestCase):
         self.assertEqual(below.returncode, 1)
         self.assertIn("below the floor", below.stderr)
 
+    def test_invalid_floor_cannot_bypass_gate_with_nan_or_out_of_range(self):
+        for floor in ('nan', 'inf', '-inf', '-1', '101'):
+            with self.subTest(floor=floor):
+                result = self.run_main(self.FULL, '--min-line-coverage=' + floor)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('finite percentage', result.stderr)
+
     def test_floor_fails_when_nothing_was_measured(self):
         result = self.run_main(self.EMPTY, "--min-line-coverage", "50")
         self.assertEqual(result.returncode, 1)

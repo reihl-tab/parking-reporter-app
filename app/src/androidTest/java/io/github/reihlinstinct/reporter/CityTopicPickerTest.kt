@@ -275,4 +275,28 @@ class CityTopicPickerTest {
         compose.onNodeWithText("שלח לעירייה").performScrollTo().assertIsNotEnabled()
         assertFalse(submitted)
     }
+
+    @Test fun selectionSemanticsFollowControlledChoiceWithoutExtraCallbacks() {
+        val topics = listOf(MunicipalSubject("1", "First topic", listOf("Root", "First topic")),
+            MunicipalSubject("2", "Second topic", listOf("Root", "Second topic")))
+        val selected = androidx.compose.runtime.mutableStateOf<String?>("1")
+        var choices = 0
+        compose.setContent { AppTheme { CityTopicPicker(topics, selected.value, emptyList(), emptyMap(), {}, {
+            choices++; selected.value = it.code
+        }) } }
+        val first = compose.onNodeWithContentDescription("First topic. Root › First topic")
+        val second = compose.onNodeWithContentDescription("Second topic. Root › Second topic")
+        first.assertIsSelected().assertHasClickAction()
+        second.assertIsNotSelected().assertHasClickAction()
+        compose.onAllNodes(isSelectable()).assertCountEquals(2)
+        second.performClick()
+        second.assertIsSelected()
+        first.assertIsNotSelected()
+        compose.runOnIdle { assertEquals(1, choices) }
+        // Recomposition from a restored selection is not a new choice or any city effect.
+        compose.runOnIdle { selected.value = "1" }
+        first.assertIsSelected()
+        compose.runOnIdle { assertEquals(1, choices) }
+    }
+
 }

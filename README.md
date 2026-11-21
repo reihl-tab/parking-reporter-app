@@ -73,3 +73,7 @@ An exact-key cache hit skips publication. A workflow-task edit alone cannot
 refresh an existing entry. When dependency graph coverage expands, review an
 intentional cache key-version change; never broaden restore prefixes. The cap
 remains 768 MiB, modules-2 only, with symlink refusal and strict bridge verification.
+
+The [twenty-issue regression hardening scope](docs/plans/TWENTY_REGRESSION_HARDENING.md)
+records the next fixes/tests and the device, accessibility and coverage acceptance
+that remains unverified. It changes no live filing or activation setting.

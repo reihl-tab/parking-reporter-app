@@ -9,20 +9,27 @@ class PrivateOcrDiagnosticsTest {
     private fun source(path: String): String = sourceFile(path).readText()
     private val forbidden = listOf("Log.", "android.util.Log", "Timber.", "print(", "println(", "System.out", "System.err", "printStackTrace")
     // Every function that returns raw OCR text, including the experimental window reader (#442).
+    private val spacedLogging = Regex("(?:Log|Timber|System\\s*\\.\\s*(?:out|err))\\s*\\.")
+    private val boundedMlKit = Regex("result\\s*\\.\\s*text\\s*\\.\\s*take\\(64_000\\)")
+    private val boundedOffline = Regex("\\(tess\\.utF8Text\\s*\\?:\\s*\"\"\\)\\.take\\(64_000\\)")
     private val rawText = Regex("(?:recognize(?:Text|TileTexts)\\s*\\(|::\\s*recognize(?:Text|TileTexts)\\b)")
     private fun count(text: String, token: String) = text.windowed(token.length).count { it == token }
     // #448: bounds and raw text sources are counted per engine file, so one unbounded site cannot hide behind another bounded one.
     private fun engineFindings(text: String, rawCallers: Int, bounds: Int = 1, sources: Int = bounds, sourceToken: String = "result.text"): List<String> = buildList {
         for (token in forbidden) if (text.contains(token)) add(token)
+        if (spacedLogging.containsMatchIn(text)) add("spaced logging")
         if (Regex("(?:print(?:ln)?|printStackTrace)\\s*\\(").containsMatchIn(text)) add("spaced printing")
         if (!text.contains("fun recognize(bitmap: Bitmap): List<String> = PlateCandidates.fromText(recognizeText(bitmap))")) add("delegation")
         if (!text.contains("internal fun recognizeText(bitmap: Bitmap): String")) add("internal declaration")
         if (rawText.findAll(text).count() != rawCallers) add("raw callers")
         if (count(text, ".take(64_000)") != bounds) add("bound")
+        if (sourceToken == "result.text" && boundedMlKit.findAll(text).count() != sources) add("bounded raw return")
+        if (sourceToken == "tess.utF8Text" && boundedOffline.findAll(text).count() != sources) add("bounded raw return")
         if (count(text, sourceToken) != sources) add("raw text source")
     }
     private fun privateTestFindings(text: String): List<String> = buildList {
         for (token in forbidden) if (text.contains(token)) add(token)
+        if (spacedLogging.containsMatchIn(text)) add("spaced logging")
         if (Regex("(?:print(?:ln)?|printStackTrace)\\s*\\(").containsMatchIn(text)) add("spaced printing")
         if (!text.contains("answer.put(\"raw_text\", raw)")) add("private raw field")
         if (!text.contains(".put(\"error\", failure.javaClass.simpleName)")) add("class-only failure")
@@ -71,4 +78,20 @@ class PrivateOcrDiagnosticsTest {
         }
         assertTrue(privateTestFindings(test.replace("failure.javaClass.simpleName", "failure.toString()")).isNotEmpty())
     }
+
+    @Test fun whitespaceLoggingAndUnrelatedBoundCannotHideRawReturn() {
+        val engine = source("src/main/java/io/github/reihlinstinct/reporter/recognition/MlKitPlateOcr.kt")
+        assertTrue(engineFindings(engine + "\nfun leak() { Log . d(\"OCR\", raw) }", 3, bounds = 2).contains("spaced logging"))
+        val decoy = engine.replace("return result.text.take(64_000)", "val decoy = \"synthetic\".take(64_000); return result.text")
+        assertNotEquals(engine, decoy)
+        assertTrue(engineFindings(decoy, 3, bounds = 2).contains("bounded raw return"))
+        val offline = source("src/main/java/io/github/reihlinstinct/reporter/recognition/OfflinePlateOcr.kt")
+        val offlineDecoy = offline.replace("return (tess.utF8Text ?: \"\").take(64_000)",
+            "val decoy = \"synthetic\".take(64_000); return (tess.utF8Text ?: \"\")")
+        assertNotEquals(offline, offlineDecoy)
+        assertTrue(engineFindings(offlineDecoy, 2, bounds = 1, sourceToken = "tess.utF8Text").contains("bounded raw return"))
+        assertEquals(emptyList<String>(), engineFindings(offline, 2, bounds = 1, sourceToken = "tess.utF8Text"))
+        assertTrue(privateTestFindings("System . out . println(raw)").contains("spaced logging"))
+    }
+
 }
