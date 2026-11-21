@@ -28,7 +28,7 @@ class SourceTest(unittest.TestCase):
             if path == '/git/ref/heads/main': return {'object':{'sha':main or 'a'*40}}
             if path.startswith('/compare/'):
                 return comparison if comparison is not None else dict(behind_by=0,status='ahead',merge_base_commit={'sha':main or 'a'*40})
-            if path.endswith('/status'):
+            if path.endswith('/status?per_page=100'):
                 return review if review is not None else dict(total_count=1,statuses=[dict(context='Independent review gate',state='success')])
             if path.startswith('/git/ref/heads/submission/'): return {'object':{'sha':branch or 'a'*40}}
             return dict(total_count=len(rows) if total is None else total, check_runs=rows)
@@ -88,13 +88,23 @@ class SourceTest(unittest.TestCase):
                        dict(total_count=1,statuses=[dict(context='another check',state='success')])]:
             with self.assertRaises(ValueError):self.guard(env,review=review)
 
+    def test_combined_status_inventory_uses_full_explicit_page(self):
+        paths=[]
+        rows=[dict(context='other-'+str(i),state='failure') for i in range(40)]
+        rows.append(dict(context='Independent review gate',state='success'))
+        self.guard(dict(self.env,SUBMISSION_SOURCE_SHA='a'*40),review=dict(total_count=len(rows),statuses=rows),paths=paths)
+        self.assertIn('/commits/'+'a'*40+'/status?per_page=100',paths)
+        self.assertNotIn('/commits/'+'a'*40+'/status',paths)
+        with self.assertRaises(ValueError):
+            self.guard(dict(self.env,SUBMISSION_SOURCE_SHA='a'*40),review=dict(total_count=101,statuses=rows))
+
     def test_explicit_pinned_fallback_survives_advanced_main_without_reading_it(self):
         env=dict(self.env,SUBMISSION_SOURCE_SHA='a'*40,SUBMISSION_SOURCE_POLICY='pinned-known-good',SUBMISSION_FALLBACK_PIN='9'*40)
         paths=[]
         self.assertEqual(self.guard(env,main='d'*40,comparison=dict(behind_by=5,status='behind'),paths=paths)['originalSha256'],'b'*64)
         self.assertNotIn('/git/ref/heads/main',paths)
         self.assertFalse(any(p.startswith('/compare/') for p in paths))
-        self.assertIn('/commits/'+'a'*40+'/status',paths)
+        self.assertIn('/commits/'+'a'*40+'/status?per_page=100',paths)
         self.assertIn('/commits/'+'a'*40+'/check-runs?per_page=100',paths)
         self.assertFalse(any(p.startswith('/git/ref/tags/') for p in paths))
 

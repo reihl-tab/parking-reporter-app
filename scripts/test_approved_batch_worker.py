@@ -128,4 +128,31 @@ class WorkerTest(unittest.TestCase):
             self.assertEqual(child['GIT_TERMINAL_PROMPT'],'0')
 
 
+
+class HistoryReadinessTest(unittest.TestCase):
+    def parse(self, raw):
+        import contextlib,io
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out):result=w.bounded_history_tree(raw)
+        return result,out.getvalue()
+
+    def test_exact_entry_and_byte_boundaries_and_count_only_visibility(self):
+        import json
+        raw=json.dumps(dict(truncated=False,tree=[{}]*50000)).encode()
+        result,log=self.parse(raw)
+        self.assertEqual(len(result['tree']),50000)
+        self.assertIn('entries=50000',log)
+        small=json.dumps(dict(truncated=False,tree=[dict(path='synthetic-private-path-canary')])).encode()
+        padded=small+b' '*(8*1024*1024-len(small))
+        self.assertEqual(len(self.parse(padded)[0]['tree']),1)
+        self.assertNotIn('synthetic-private-path-canary',self.parse(small)[1])
+        self.assertIn('maxBytes=8388608 maxEntries=50000',log)
+        with self.assertRaises(ValueError):self.parse(padded+b' ')
+
+    def test_truncated_empty_wrong_shape_and_over_entry_limit_refuse(self):
+        import json
+        for tree in [dict(truncated=True,tree=[{}]),dict(truncated=False,tree=[]),
+                     dict(truncated=False,tree=[{}]*50001),dict(truncated=False,tree={}),[],{}]:
+            with self.subTest(shape=type(tree).__name__),self.assertRaises(ValueError):self.parse(json.dumps(tree).encode())
+
 if __name__=='__main__':unittest.main()

@@ -8,16 +8,16 @@ Existing accepted cases must never be recreated or recovered by this lane.
 
 Create `submission/<first 24 hex characters of original photo SHA256>` at the
 approved fully green source commit. Blank `source_sha` requires exact current
-main. An explicit full40hex source may select reviewed unmerged code, including
+main. An explicit full 40-hex source may select reviewed unmerged code, including
 its workflow and its own guard, with municipal credentials. This IS a broader
 trust decision than executing main. Its own guard cannot prove that decision.
 The operator must independently inspect the exact-head allowlisted formal PASS,
 source diff and technical CI before selecting it. Never infer approval from a
 field in a package, green tests alone, or the source's own claims.
 
-As defense in depth the existing guard additionally requires the selected source
-to contain current main (zero commits behind, matching merge base) and the exact
-source's `Independent review gate` status to be success. That status alone is
+For an explicit source under the default `current` policy, defense in depth
+requires the selected source to contain current main (zero commits behind,
+matching merge base) and the exact source's `Independent review gate` status to be success. That status alone is
 not a separate security identity from other workflows, as the trusted-base gate
 itself documents. No auto-selection or auto-merge is added. If main moves beyond
 the selected source, refresh it and obtain fresh CI/review. This avoids executing
@@ -40,17 +40,17 @@ private-token grant to use a broad account token as a shortcut.
 Dispatch `submission-branch.yml` from that fresh branch exactly once. Confirm
 `FILE_ONE_APPROVED_CASE`, the exclusive writer fence, all approved package
 pins, and a timezone-bearing expiry no more than six hours away. This first
-lane admits numbered-address vehicle reports for1144,1145 and1068, always
+lane admits numbered-address vehicle reports for 1144, 1145 and 1068, always
 preserving the selected topic and plate. The catalog must contain that topic.
 The separate `FILE_ONE_APPROVED_CABLE_HAZARD` confirmation admits only the exact
 cable event and captured path documented in `CABLE_HAZARD_ROUTE.md`; it maps to
 `CABLE_HAZARD_ONCE` in the JVM. This checks live catalog availability, not routing:
-Create sends code5164 only and the city chooses its bucket. Other categories
+Create sends code 5164 only and the city chooses its bucket. Other categories
 refuse; this does not activate the parked general batch writer.
 
 Before execution secrets are used, check the exact repository and account IDs,
 manual-dispatch event, first attempt, branch/photo binding, source SHA equality
-with live main, and completed green technical checks on that main commit.
+with the selected approved commit, and completed green technical checks on that exact commit. A blank source must equal live main.
 The blank-source main path keeps its existing review semantics. An explicit
 unmerged source also needs the independent status described above. The
 same source and expiry checks run again before each municipal write.
@@ -128,3 +128,15 @@ The default `source_policy=current` keeps all previous source rules, including
 main ancestry for an explicit unmerged source. There is no automatic fallback,
 automatic activation, relaxed CI or retry. Restore only the code source, never
 rewind private no-replay claims/ledger or resend an accepted/uncertain case.
+
+## Review status provenance limit
+
+The explicit-source combined-status request sets `per_page=100` and refuses
+incomplete evidence. A matching status context is still not an independent
+identity. GitHub's individual status records expose a creator, but a bot creator
+alone cannot distinguish which trusted or untrusted workflow minted a status
+with the same token identity. The operator must still verify the actual
+allowlisted formal review and source diff. Creator pinning needs a separate
+trusted-producer design and synthetic refusal tests; this patch does not pretend
+that matching a display name supplies provenance or silently tighten the known
+working recovery source. Blank-source main keeps its prior review semantics.
