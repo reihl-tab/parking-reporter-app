@@ -34,4 +34,33 @@ class PassportLocalProfileTest {
         compose.onNodeWithText("שמור והמשך").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(saved!!.passportMode); assertEquals("SYNTHETIC-PASSPORT", saved?.passportNumber); assertEquals("", saved?.idNumber) }
     }
+
+    @Test fun passportDeletionRequiresConfirmationAndWaitsForAuthenticatedCallback() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        UiPrefsLanguageStore.of(context).set(AppCatalog.defaultCode(context))
+        val catalog = AppCatalog.get(context)
+        val strings = io.github.reihlinstinct.reporter.i18n.Strings(catalog, AppCatalog.defaultCode(context))
+        val stored = ReporterSettings("בדיקה", "מדווח", "0500000000", "", "synthetic@example.invalid",
+            passportMode = true, passportNumber = "SYNTHETIC-PASSPORT")
+        var requests = 0
+        var saves = 0
+        var authenticated: (() -> Unit)? = null
+        compose.setContent { AppTheme { SettingsScreen(stored, { _, _, _ -> saves++ }, {},
+            deleteSavedPassport = { cleared -> requests++; authenticated = cleared }) } }
+        val delete = strings.t("settings.passport.delete")
+        val confirm = strings.t("settings.passport.delete_confirm")
+        compose.onNodeWithText(delete).performScrollTo().performClick()
+        compose.onNodeWithText(strings.t("common.cancel")).performClick()
+        compose.runOnIdle { assertEquals(0, requests); assertEquals(0, saves) }
+        compose.onNodeWithText(delete).performScrollTo().performClick()
+        compose.onNodeWithText(confirm).performClick()
+        compose.runOnIdle { assertEquals(1, requests); assertEquals(0, saves); assertNotNull(authenticated) }
+        // The host has not authenticated deletion yet. The local field must remain.
+        compose.onNodeWithText(strings.t("settings.passport.number")).performScrollTo()
+            .assertTextContains("SYNTHETIC-PASSPORT")
+        compose.runOnIdle { authenticated!!.invoke() }
+        compose.onNodeWithText(strings.t("settings.passport.number")).assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        compose.runOnIdle { assertEquals(1, requests); assertEquals(0, saves) }
+    }
+
 }
