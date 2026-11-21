@@ -50,6 +50,24 @@ class TrialTest(unittest.TestCase):
             self.assertNotIn(key, child)
             self.assertIn(key, env)
 
+    def test_all_private_input_claim_and_encryption_aliases_stay_out_of_bridge(self):
+        from supervised_api_trial import take_bridge_identity
+        private = {
+            'PRIVATE_LOOKUP_READ_TOKEN': 'synthetic-read-token',
+            'BATCH_PRIVATE_CONTENTS_TOKEN': 'synthetic-write-token',
+            'TRIAL_DATA_KEY': 'synthetic-data-key',
+            'GH_TOKEN': 'synthetic-account-token',
+            'GITHUB_TOKEN': 'synthetic-workflow-token',
+            'BATCH_PRIVATE_REF': 'a' * 40,
+            'BATCH_PRIVATE_PATH': 'synthetic-private-path',
+        }
+        env = dict(private, J106_APP_PASSWORD='synthetic-city-password', PATH='/synthetic/bin')
+        child = take_bridge_identity(env)
+        self.assertEqual({'J106_APP_PASSWORD': 'synthetic-city-password', 'PATH': '/synthetic/bin'}, child)
+        self.assertEqual(private, {key: env[key] for key in private})
+        self.assertNotIn('J106_APP_PASSWORD', env)
+        self.assertTrue(set(private).isdisjoint(child))
+
     def test_success_has_durable_intent_before_each_write_and_exact_receipts(self):
         result = self.run_trial()
         self.assertEqual([('preflight',), ('save', 'reserved'), ('save', 'creating'), ('create',),
