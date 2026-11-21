@@ -326,4 +326,19 @@ class MunicipalClientContractTest {
             }
         }
     }
+
+    @Test fun createAndAttachRefuseRedirectWithoutForwardingOrRetry() {
+        for (operation in listOf("create", "attach")) {
+            MockWebServer().apply { start() }.use { server ->
+                server.enqueue(MockResponse.Builder().code(307).addHeader("Location", "/redirected").build())
+                server.enqueue(MockResponse.Builder().body("""{"Success":true}""").build())
+                val api = client(server)
+                assertThrows(MunicipalApiException::class.java) {
+                    if (operation == "create") api.createCase("synthetic-token", LinkedHashMap(), MunicipalPayloads.buildReport(reportFields))
+                    else api.attachPhoto("synthetic-token", "synthetic-case", "synthetic-web", "synthetic.jpg", byteArrayOf(1))
+                }
+                assertEquals("write redirect stays single-shot", 1, server.requestCount)
+            }
+        }
+    }
 }
