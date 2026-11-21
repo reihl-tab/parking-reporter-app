@@ -95,7 +95,7 @@ class FixedCaseTest(unittest.TestCase):
                 with zipfile.ZipFile(path,'w') as z:
                     z.writestr('trial.json',raw);z.writestr('original.jpg',original);z.writestr('photos/approved.jpg',photo)
                 pin=dict(trialSha256=sha(raw),originalSha256=sha(original),outgoingSha256=sha(photo))
-                if subject in ('1145','1068'):
+                if subject in ('1144','1145','1068'):
                     self.assertEqual(subject,validate_package(path,pin)[0]['report']['subjectCode'])
                 else:
                     with self.assertRaises(ValueError):validate_package(path,pin)

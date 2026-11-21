@@ -19,10 +19,14 @@ class SourceTest(unittest.TestCase):
             APPROVED_TRIAL_JSON_SHA256='e'*64, APPROVED_OUTGOING_SHA256='f'*64)
         self.checks = [dict(name=n,status='completed',conclusion='success') for n in s.REQUIRED_CHECKS]
 
-    def guard(self, env=None, branch=None, main=None, checks=None, total=None):
+    def guard(self, env=None, branch=None, main=None, checks=None, total=None, comparison=None, review=None):
         rows = self.checks if checks is None else checks
         def read(path, env):
             if path == '/git/ref/heads/main': return {'object':{'sha':main or 'a'*40}}
+            if path.startswith('/compare/'):
+                return comparison if comparison is not None else dict(behind_by=0,status='ahead',merge_base_commit={'sha':main or 'a'*40})
+            if path.endswith('/status'):
+                return review if review is not None else dict(total_count=1,statuses=[dict(context='Independent review gate',state='success')])
             if path.startswith('/git/ref/heads/submission/'): return {'object':{'sha':branch or 'a'*40}}
             return dict(total_count=len(rows) if total is None else total, check_runs=rows)
         with patch.object(s,'pin_inputs',wraps=lambda e:s._real_pin(e,self.now)):
@@ -59,6 +63,27 @@ class SourceTest(unittest.TestCase):
     def test_stale_diverged_or_moved_main_refused(self):
         for kw in [dict(main='d'*40),dict(branch='d'*40)]:
             with self.assertRaises(ValueError):self.guard(**kw)
+
+    def test_explicit_green_source_does_not_wait_for_main(self):
+        env=dict(self.env,SUBMISSION_SOURCE_SHA='a'*40)
+        self.assertEqual('b'*64,self.guard(env,main='d'*40)['originalSha256'])
+        for value in ('main','d'*40,'A'*40):
+            with self.assertRaises(ValueError):self.guard(dict(env,SUBMISSION_SOURCE_SHA=value))
+        with self.assertRaises(ValueError):self.guard(env,branch='d'*40)
+        with self.assertRaises(ValueError):self.guard(env,checks=self.checks[:-1])
+        with self.assertRaises(ValueError):
+            self.guard(env,checks=self.checks+[dict(name='extra',status='completed',conclusion='failure')])
+
+    def test_explicit_source_requires_current_main_ancestry_and_exact_review_gate(self):
+        env=dict(self.env,SUBMISSION_SOURCE_SHA='a'*40)
+        for comparison in [dict(behind_by=1,status='diverged',merge_base_commit={'sha':'d'*40}),
+                           dict(behind_by=0,status='ahead',merge_base_commit={'sha':'d'*40}), {}]:
+            with self.assertRaises(ValueError):self.guard(env,comparison=comparison)
+        for review in [dict(total_count=0,statuses=[]),dict(total_count=101,statuses=[]),
+                       dict(total_count=1,statuses=[dict(context='Independent review gate',state='pending')]),
+                       dict(total_count=1,statuses=[dict(context='Independent review gate',state='failure')]),
+                       dict(total_count=1,statuses=[dict(context='another check',state='success')])]:
+            with self.assertRaises(ValueError):self.guard(env,review=review)
 
     def test_red_pending_missing_or_truncated_main_evidence_refused(self):
         for kw in [dict(checks=self.checks[:-1]),dict(total=101),
