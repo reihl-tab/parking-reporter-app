@@ -18,6 +18,8 @@ on:
       - 'scripts/test_abandoned_bicycle.py'
       - 'scripts/two_car_ci*'
       - 'scripts/test_two_car_ci.py'
+      - 'scripts/approved_case_batch.py'
+      - 'scripts/test_approved_case_batch.py'
       - 'scripts/submission_branch.py'
       - 'scripts/test_submission_branch.py'
       - '.github/workflows/submission-branch.yml'
@@ -61,6 +63,7 @@ jobs:
           python3 scripts/test_cable_hazard.py
           python3 scripts/test_abandoned_bicycle.py
           python3 scripts/test_two_car_ci.py
+          python3 scripts/test_approved_case_batch.py
           python3 scripts/test_supervised_api_trial.py
           test -s app/build/batch-bridge/classpath.txt
           # No credentials: prove the actual main class loads and fails closed.
