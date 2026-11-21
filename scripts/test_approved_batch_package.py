@@ -85,4 +85,19 @@ class PackageTest(unittest.TestCase):
             with self.assertRaises(ValueError):stage_photos(target,t,p)
 
 
+    def test_last_bad_photo_or_report_identity_refuses_before_first_staged_file(self):
+        import copy
+        for mutation in ('photo', 'traversal', 'duplicate', 'binding'):
+            with tempfile.TemporaryDirectory() as d:
+                root = Path(d)
+                _, trials, photos, _ = validate(self.package(root, entries()))
+                target = root / 'private'; target.mkdir(mode=0o700)
+                if mutation == 'photo': photos[-1] = b'changed'
+                if mutation == 'traversal': trials[-1]['report']['reportId'] = '../escape'
+                if mutation == 'duplicate': trials[-1]['report']['reportId'] = trials[0]['report']['reportId']
+                if mutation == 'binding': trials[-1]['report']['photos'][0]['sha256'] = '0' * 64
+                with self.assertRaises(ValueError): stage_photos(target, trials, photos)
+                self.assertEqual([], list(target.iterdir()))
+
+
 if __name__=='__main__': unittest.main()
