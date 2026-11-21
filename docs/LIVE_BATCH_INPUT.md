@@ -187,3 +187,11 @@ constant `InvalidBatch` refusal, including direct in-process derivation callers.
 A matching digest does not prove the directory shape is usable. Unknown metadata
 is still ignored. This is offline validation, not a trial-envelope change or an
 authorization to file. Synthetic tests cover both lookup paths and ZIP ingestion.
+
+## Independent author-input boundary (#610)
+The v2 derivation function is public to offline callers and therefore validates
+its own author object, dependency types, directory rows, topic policy, coordinates,
+photos and generated identities before the final v1/v2 manifest validator. Tests
+call derive_manifest directly with malformed inputs rather than treating the
+subsequent final validator as protection. Source review must cover both stages;
+one stage's digest pin or successful test cannot grant trust to the other.

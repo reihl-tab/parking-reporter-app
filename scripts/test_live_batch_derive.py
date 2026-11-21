@@ -63,6 +63,15 @@ class DeriveTest(unittest.TestCase):
                     with self.assertRaises(InvalidBatch): self.read()
                     self.m = original
 
+    def test_direct_author_boundary_rejects_shapes_without_final_validator(self):
+        from live_batch_derive import derive_manifest
+        directory = copy.deepcopy(self.directory)
+        for value in (None, [], {}, {'reports': None}, {'reports': [None]},
+                      {'reports': [{}]}, {'reports': [dict(self.m['reports'][0], surprise=True)]}):
+            with self.subTest(value=value), self.assertRaises(InvalidBatch):
+                derive_manifest(value, self.files, directory, set(self.policy), self.policy)
+        self.assertEqual(directory, self.directory)
+
     def test_direct_derivation_boundary_refuses_malformed_dependencies(self):
         from live_batch_derive import derive_manifest
         from live_batch_input import InvalidBatch
