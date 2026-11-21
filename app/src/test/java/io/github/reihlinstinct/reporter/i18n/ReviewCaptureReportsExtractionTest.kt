@@ -47,7 +47,7 @@ class ReviewCaptureReportsExtractionTest {
         "review.edit.start" to "ערוך",
         "review.edit.done" to "סיום עריכה",
         "review.image_description" to "צילום ראיה",
-        "review.category_note" to "זיהוי קטגוריה אוטומטי עדיין בפיתוח. בחר קטגוריה לבדיקה.",
+        "review.category_note" to "בחר קטגוריה לבדיקה",
         // Owner-approved wording, 2026-11-16 (#105/#109 slice 2). The other languages are machine drafts.
         "review.suggestion_hint" to "הצעה: {category} ({percent}% ביטחון)",
         // Derived from the approved hint by dropping the percent, per the owner's "תסתיר" (2026-11-16).
@@ -71,7 +71,8 @@ class ReviewCaptureReportsExtractionTest {
         "review.edit.suggest_plate" to "הצע לוחית מתוך הצילום",
         "review.edit.plate_field" to "מספר לוחית (ספרות בלבד)",
         "review.edit.address_field" to "רחוב ומספר בית שאישרת",
-        "review.edit.geocode_note" to "חיפוש כתובת שולח קואורדינטות בלבד לספק המיקום של המכשיר. מספרי בית הם הצעות בלבד.",
+        // Approved regional/IP disclosure replaces the historical geocoder wording (PR702).
+        "review.edit.geocode_note" to "קובצי הכתובות יורדו מ-GitHub. מזהי האזורים מעידים על האזור המשוער של התמונה, ו-GitHub רואה גם את כתובת ה-IP שלך. לא נשלחים קואורדינטות מדויקות, כתובת שהקלדת או פרטי מדווח.",
         "review.edit.geocode_button" to "חפש הצעות כתובת לפי המיקום",
         "review.geocode.no_suggestions" to "אין הצעות, הזן כתובת שבדקת",
         "review.geocode.check_house_number" to "בדוק ואשר את מספר הבית בעצמך",
@@ -80,9 +81,9 @@ class ReviewCaptureReportsExtractionTest {
         "review.location.missing_plain" to "לא נמצא מיקום בתמונה. אפשר לבחור כתובת מדויקת בירושלים ולאשר אותה בנפרד.",
         "review.location.street" to "רחוב בירושלים",
         "review.location.house" to "מספר בית",
-        "review.location.offline_note" to "החיפוש משתמש במאגר הכתובות שהותקן במכשיר. אין שימוש במיקום המכשיר ואין שינוי בתמונה.",
+        "review.location.offline_note" to "החיפוש משתמש בנתוני כתובות לפי אזור, מהאינטרנט או מהמטמון. אין שימוש במיקום המכשיר ואין שינוי בתמונה.",
         "review.location.find_address" to "חפש כתובת מדויקת",
-        "review.location.lookup_failed" to "לא נמצאה כתובת יחידה, או שמאגר הכתובות אינו מותקן. בדוק רחוב ומספר בית. אין לנחש מיקום.",
+        "review.location.lookup_failed" to "לא נמצאה כתובת יחידה, או שנתוני האזור אינם זמינים. בדוק את החיבור, הרחוב ומספר הבית. אין לנחש מיקום.",
         "review.location.confirm_note" to "אשר רק אם זו כתובת האירוע שבדקת. המיקום יישמר כאישור שלך, בנפרד מנתוני התמונה המקוריים.",
         "review.location.confirm_address" to "אשר את כתובת האירוע",
         "review.edit.time_field" to "זמן הצילום (24 שעות)",
@@ -153,6 +154,7 @@ class ReviewCaptureReportsExtractionTest {
     private val languages = I18nTestFiles.languageCodes()
 
     private val sources = mapOf(
+        "ReviewRecoveryControls.kt" to "src/main/java/io/github/reihlinstinct/reporter/ui/ReviewRecoveryControls.kt",
         "ReviewScreen.kt" to "src/main/java/io/github/reihlinstinct/reporter/ui/ReviewScreen.kt",
         "ReviewTexts.kt" to "src/main/java/io/github/reihlinstinct/reporter/ui/ReviewTexts.kt",
         "ReportsScreen.kt" to "src/main/java/io/github/reihlinstinct/reporter/ui/ReportsScreen.kt",
@@ -187,7 +189,7 @@ class ReviewCaptureReportsExtractionTest {
 
     @Test
     fun everyUsedKeyExistsInAllFiveLanguagesAndEveryScreenKeyIsUsed() {
-        val used = keysNamedIn("ReviewScreen.kt") + keysNamedIn("ReviewTexts.kt") +
+        val used = keysNamedIn("ReviewRecoveryControls.kt") + keysNamedIn("ReviewScreen.kt") + keysNamedIn("ReviewTexts.kt") +
             keysNamedIn("ReportsScreen.kt") + keysNamedIn("CaptureScreen.kt")
         for (key in used) {
             val entry = catalog.rawEntry(key)

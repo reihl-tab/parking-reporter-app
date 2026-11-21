@@ -12,7 +12,21 @@ class PreviewIdentityTest(unittest.TestCase):
         self.assertIn('providers.gradleProperty("previewSideBySide").isPresent', text)
         self.assertIn('applicationIdSuffix = ".preview"', text)
         self.assertIn('if (sideBySidePreview)', text)
-        self.assertNotIn('signingConfig', text)
+        self.assertIn('if (persistentPreviewSigning)', text)
+        self.assertIn('check(applicationIdSuffix == ".preview")', text)
+        self.assertLess(text.index('applicationIdSuffix = ".preview"'),
+                        text.index('signingConfig = signingConfigs.getByName("persistentPreview")'))
+
+    def test_regional_assets_and_both_main_fixture_sources_survive_integration(self):
+        text = (ROOT / 'app/build.gradle.kts').read_text()
+        for required in ('prepareRegionalMainAssets', 'prepareAddressTestAsset',
+                         'generated/regional-main-assets', 'generated/address-test-assets',
+                         'resources.srcDir("src/main/assets")', 'resources.srcDir("../docs/prpkg2-spec")'):
+            self.assertIn(required, text)
+        workflow = (ROOT / '.github/workflows/side-by-side-preview.yml').read_text()
+        self.assertIn('cmp app/src/main/assets/address-index.json /tmp/preview-address-index.json', workflow)
+        self.assertIn("grep -Fx 'assets/addresses.json'", workflow)
+        self.assertNotIn('5eaa83a9', workflow)
 
     def test_overlay_has_distinct_label_without_changing_default(self):
         import xml.etree.ElementTree as ET

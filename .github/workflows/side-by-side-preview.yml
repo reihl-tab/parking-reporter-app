@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: temurin
           java-version: '17'
@@ -26,14 +26,19 @@ jobs:
         run: python3 scripts/warm_gradle_plugins.py
       - name: Build separately identified arm64 preview
         run: sh gradlew --no-daemon assembleDebug -PpreviewArm64 -PpreviewSideBySide
-      - name: Verify APK identity and pinned address asset
+      - name: Verify APK identity and current regional address index
         run: |
           set -eu
           APK=app/build/outputs/apk/debug/app-debug.apk
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
           "$AAPT" dump badging "$APK" | tee /tmp/preview-badging.txt
           grep -F "package: name='il.sidewalks.reporter.preview'" /tmp/preview-badging.txt
-          unzip -p "$APK" assets/addresses.json | sha256sum | grep '^5eaa83a9eb9253798109555bf2f6ea6ab6ec941a86e86c15c6761b2e5ee046d4 '
+          unzip -p "$APK" assets/address-index.json > /tmp/preview-address-index.json
+          cmp app/src/main/assets/address-index.json /tmp/preview-address-index.json
+          if unzip -Z1 "$APK" | grep -Fx 'assets/addresses.json'; then
+            echo 'Unexpected whole-city address asset in preview'
+            exit 1
+          fi
           "$AAPT" dump xmltree "$APK" res/xml/shortcuts.xml | python3 scripts/verify_preview_shortcuts.py
           sha256sum "$APK"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
