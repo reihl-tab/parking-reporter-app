@@ -57,9 +57,14 @@ class PassportLocalProfileTest {
         compose.runOnIdle { assertEquals(1, requests); assertEquals(0, saves); assertNotNull(authenticated) }
         // The host has not authenticated deletion yet. The local field must remain.
         compose.onNodeWithText(strings.t("settings.passport.number")).performScrollTo()
-            .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("SYNTHETIC-PASSPORT")))
+            .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.InputText, androidx.compose.ui.text.AnnotatedString("SYNTHETIC-PASSPORT")))
+        // EditableText is intentionally masked. Test the displayed privacy boundary
+        // separately from InputText, which retains the synthetic in-memory value.
+        compose.onNodeWithText(strings.t("settings.passport.number"))
+            .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("•".repeat("SYNTHETIC-PASSPORT".length))))
         compose.runOnIdle { authenticated!!.invoke() }
         compose.onNodeWithText(strings.t("settings.passport.number")).assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
+        compose.onNodeWithText(strings.t("settings.passport.number")).assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.InputText, androidx.compose.ui.text.AnnotatedString("")))
         compose.runOnIdle { assertEquals(1, requests); assertEquals(0, saves) }
     }
 
