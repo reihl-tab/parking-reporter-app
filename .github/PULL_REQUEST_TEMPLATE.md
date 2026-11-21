@@ -25,4 +25,13 @@ State exactly which checks ran. Scaffolding CI is not Android/unit/e2e evidence.
 - [ ] Architecture/status consistency checked against changed code: ARCHITECTURE.md, docs/DESIGN.md, docs/VEHICLE_REGISTRY.md, M1_STATUS.md and README.md updated only where stale; otherwise state why no update is needed
 - [ ] No generated output or unrelated files
 
+## Rotation-class changes (#250)
+
+If this change rotates a certificate, signing identity, token, encryption key or
+private-data format, link a dedicated tracking issue above. Record the old/new
+non-secret fingerprints, recovery/rollback plan and the separate owner approval
+needed for any live credential or migration effect. Apply the matching area and
+priority labels. Never paste key material, private package names or secrets.
+If this is not a rotation-class change, mark this section N/A.
+
 ## Risks and remaining decisions
