@@ -9,6 +9,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -114,7 +115,7 @@ class PrivateJournalContents:
         try:
             need(raw.get('type') == 'file' and raw.get('encoding') == 'base64', 'journal content unavailable')
             revision = raw['sha']
-            need(isinstance(revision, str) and len(revision) == 40, 'journal revision missing')
+            need(isinstance(revision, str) and re.fullmatch('[0-9a-f]{40}', revision) is not None, 'journal revision missing')
             content = base64.b64decode(''.join(raw['content'].split()), validate=True)
             need(content and len(content) <= MAX_ENVELOPE, 'journal capacity exceeded')
             return revision, content
@@ -124,6 +125,7 @@ class PrivateJournalContents:
     def save(self, revision, blob):
         # GitHub Contents SHA is a compare-and-swap precondition. No blind PUT,
         # force push, automatic retries, branch creation or journal replacement.
+        need(isinstance(revision, str) and re.fullmatch('[0-9a-f]{40}', revision) is not None, 'journal revision missing')
         need(isinstance(blob, bytes) and 0 < len(blob) <= MAX_ENVELOPE, 'journal capacity exceeded')
         result = self._request({'message': 'Persist encrypted live batch journal [skip ci]', 'branch': 'main',
                                 'sha': revision, 'content': base64.b64encode(blob).decode()})

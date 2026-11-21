@@ -86,6 +86,21 @@ import hashlib,json,os,sys
 from pathlib import Path
 from live_batch_hybrid import run_hybrid
 from live_batch_persistence import DurableBatchJournal
+    def test_remote_cas_requires_exact_lowercase_revision_before_any_request(self):
+        from live_batch_persistence import PrivateJournalContents
+        class Never:
+            def open(self, *args, **kwargs):
+                raise AssertionError('invalid revision must not reach network')
+        remote = PrivateJournalContents('synthetic', Never())
+        for revision in (None, '', 'g' * 40, 'A' * 40, 'a' * 39, 'a' * 41, 7):
+            with self.subTest(revision=revision), self.assertRaises(InvalidBatch):
+                remote.save(revision, b'synthetic encrypted envelope')
+        for revision in ('g' * 40, 'A' * 40, 'a' * 39):
+            remote._request = lambda value=revision: dict(type='file', encoding='base64', sha=value, content='eA==')
+            with self.assertRaises(InvalidBatch):
+                remote.load()
+
+
 class DiskRemote:
     def load(self):
         data=Path(sys.argv[1]).read_bytes()
