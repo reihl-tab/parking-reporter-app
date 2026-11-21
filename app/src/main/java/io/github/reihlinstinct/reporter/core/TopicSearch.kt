@@ -25,7 +25,7 @@ class LocalTopicRanker(private val aliases: Map<String, List<String>> = emptyMap
         return topics.mapNotNull { topic ->
             val name = normalize(topic.name)
             val path = normalize(topic.path.joinToString(" "))
-            val terms = aliases[topic.code].orEmpty().map(::normalize)
+            val terms = aliases[topic.code].orEmpty().map(::normalize).filter { it.isNotBlank() }
             val score = when {
                 q.isBlank() -> if (topic.code in recentCodes) 100 - recentCodes.indexOf(topic.code) else 0
                 q == topic.code || q == name -> 1000

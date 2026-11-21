@@ -115,4 +115,12 @@ class CityTopicSearchTest {
         assertFalse(TopicIdentity.needsPlate("municipal:1143"))
         assertNull(TopicIdentity.code("municipal:../bad"))
     }
+
+    @Test fun emptyAndPunctuationAliasesCannotMatchAnUnrelatedQuery() {
+        val topic = MunicipalSubject("1", "Lighting", listOf("Infrastructure", "Lighting"))
+        val ranker = LocalTopicRanker(mapOf("1" to listOf("", "   ", "---")))
+        assertTrue(ranker.search("unrelated", listOf(topic), emptyList()).isEmpty())
+        assertEquals(listOf(topic), ranker.search("lighting", listOf(topic), emptyList()))
+    }
+
 }
