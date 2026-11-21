@@ -75,6 +75,8 @@ class SettingsSaveGateTest {
         // Finish the IME transition before scrolling to and asserting the reason.
         androidx.test.espresso.Espresso.closeSoftKeyboard()
         compose.waitForIdle()
+        compose.onNodeWithText("שם פרטי").assertTextContains("בדיקה")
+        screenshot("settings-save-missing-fields-before-scroll.png")
         val missingReason = compose.onNode(hasText("חסרים או לא תקינים", substring = true))
         // API 36 IME/insets may still animate after text input and the first scroll (#409).
         // Re-evaluate the same visibility requirement against the settled viewport, not a sleep
