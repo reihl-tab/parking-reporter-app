@@ -68,6 +68,28 @@ class TrialTest(unittest.TestCase):
         self.assertNotIn('J106_APP_PASSWORD', env)
         self.assertTrue(set(private).isdisjoint(child))
 
+    def test_preflight_and_create_mutations_cannot_change_approved_report(self):
+        import copy
+        from supervised_api_trial import execute_trial
+        report = dict(reportId='synthetic', photos=[dict(path='photos/approved.jpg', sha256='b' * 64)])
+        original = copy.deepcopy(report)
+        records, calls = [], []
+        class Claim:
+            def save(self, value): records.append(copy.deepcopy(value))
+        class Api:
+            def preflight(self, values): values[0]['reportId'] = 'mutated-preflight'
+            def create(self, value):
+                calls.append(copy.deepcopy(value)); value['reportId'] = 'mutated-create'
+                return dict(CaseIdInCRM='synthetic-case', WebCaseIdInCRM='synthetic-web')
+            def attach(self, case, value, photo):
+                calls.append(copy.deepcopy(value)); value['reportId'] = 'mutated-attach'
+                return True
+        result = execute_trial(report, 'a' * 64, 'b' * 64, Claim(), Api(), 'synthetic-run')
+        self.assertEqual(original, report)
+        self.assertEqual([original, original], calls)
+        self.assertTrue(all(value['report'] == original for value in records))
+        self.assertEqual('complete', result['state'])
+
     def test_success_has_durable_intent_before_each_write_and_exact_receipts(self):
         result = self.run_trial()
         self.assertEqual([('preflight',), ('save', 'reserved'), ('save', 'creating'), ('create',),

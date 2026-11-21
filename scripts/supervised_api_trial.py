@@ -1,5 +1,6 @@
 """One inactive supervised API trial. No retry/resume/fallback or implicit claim reset."""
 import base64
+import copy
 import hashlib
 import json
 import os
@@ -97,21 +98,30 @@ def execute_trial(report, original_hash, outgoing_hash, claim, api, run_id, writ
     need(len(report.get('photos', [])) == 1 and report['photos'][0]['sha256'] == outgoing_hash,
          'exactly one approved outgoing photo required')
     need(api is not None and claim is not None, 'trial ports unavailable')
-    api.preflight([report])
+    # Isolate adapter preflight from the caller's approved report. Keep the actual
+    # effect input frozen even if the read-only port mutates its private copy.
+    report = copy.deepcopy(report)
+    frozen = json.dumps(report, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    api.preflight([copy.deepcopy(report)])
+    def unchanged():
+        need(json.dumps(report, sort_keys=True, separators=(',', ':'), allow_nan=False) == frozen,
+             'trial report changed after approval')
     record = dict(schemaVersion=1, originalHash=original_hash, outgoingHash=outgoing_hash,
                   report=report, runId=run_id, state='reserved')
     claim.save(record)
     record['state'] = 'creating'
     claim.save(record)
     write_guard()
-    case = api.create(report)
+    unchanged()
+    case = api.create(copy.deepcopy(report))
     need(attachable_receipt(case), 'trial case receipt not confirmed')
     record.update(case=case, state='created', municipalCreateAccepted=True, noReplay=True, photoAttached=False)
     claim.save(record)
     record['state'] = 'attaching'
     claim.save(record)
     write_guard()
-    need(api.attach(case, report, report['photos'][0]) is True, 'trial attachment not confirmed')
+    unchanged()
+    need(api.attach(copy.deepcopy(case), copy.deepcopy(report), copy.deepcopy(report['photos'][0])) is True, 'trial attachment not confirmed')
     record.update(state='complete', photoAttached=True)
     claim.save(record)
     return record
