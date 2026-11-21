@@ -58,4 +58,21 @@ class SentReportDetailTest {
         assertNull(d.category)
         assertNull(d.sentOn)
     }
+
+    @Test fun absentAndNonpositiveReceiptTimesDoNotInventASentDate() {
+        for (time in listOf(null, 0L, -1L, Long.MIN_VALUE)) {
+            val detail = sentReportDetail(record(), "exact-id", time) { "category" }
+            assertEquals("exact-id", detail.identifier)
+            assertNull(detail.sentOn)
+            assertEquals("category", detail.category)
+            assertEquals("addr 1", detail.address)
+        }
+        val corrupt = record().copy(draftJson = "{invalid")
+        val detail = sentReportDetail(corrupt, "kept-receipt", 1_794_823_200_000L) { error("must not be called") }
+        assertEquals("kept-receipt", detail.identifier)
+        assertEquals("16/11/2026", detail.sentOn)
+        assertNull(detail.address)
+        assertNull(detail.category)
+    }
+
 }
