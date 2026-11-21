@@ -149,6 +149,18 @@ class TrialTest(unittest.TestCase):
             self.assertIsNone(claim.revision)
             self.assertTrue(claim.poisoned)
 
+    def test_invalid_cas_revision_poisoned_without_request_or_create_downgrade(self):
+        from supervised_api_trial import PrivateTrialClaim
+        class Never:
+            def open(self, *args, **kwargs):
+                raise AssertionError('invalid CAS must not reach a transport')
+        for bad in ('', 'g' * 40, 'A' * 40, 7, False):
+            claim = PrivateTrialClaim('a' * 64, 'synthetic-token', b'synthetic-password', Never())
+            claim.revision = bad
+            with self.assertRaises(ValueError): claim.save({'state': 'creating'})
+            self.assertTrue(claim.poisoned)
+            with self.assertRaises(ValueError): claim.save({'state': 'creating'})
+
     def test_activation_refuses_wrong_package_expiry_and_coordinate_envelope(self):
         from datetime import datetime, timezone
         config = json.loads((Path(trial.__file__).parent / 'supervised_trial_activation.json').read_text())

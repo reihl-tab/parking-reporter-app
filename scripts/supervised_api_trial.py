@@ -46,7 +46,7 @@ class PrivateTrialClaim:
     """
     def __init__(self, original_hash, token, password, opener=None):
         need(re.fullmatch('[0-9a-f]{64}', original_hash or ''), 'invalid original identity')
-        need(isinstance(token, str) and bool(token), 'trial private credential unavailable')
+        need(isinstance(token, str) and bool(token.strip()), 'trial private credential unavailable')
         self.url = 'https://api.github.com/repos/' + FIXED_REPOSITORY + '/contents/api-trials/' + original_hash + '.aesgcm'
         self.token, self.password, self.revision, self.poisoned = token, password, None, False
         self.opener = opener or urllib.request.build_opener(NoRedirect())
@@ -54,6 +54,8 @@ class PrivateTrialClaim:
     def save(self, record):
         need(not self.poisoned, 'trial claim held after uncertain persistence')
         try:
+            need(self.revision is None or (isinstance(self.revision, str) and
+                 re.fullmatch('[0-9a-f]{40}', self.revision) is not None), 'invalid claim revision')
             blob = encrypt_record(record, self.password)
             payload = dict(message='Persist encrypted supervised trial state [skip ci]', branch='main',
                            content=base64.b64encode(blob).decode())
