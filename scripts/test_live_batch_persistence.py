@@ -74,18 +74,6 @@ class PersistenceTest(unittest.TestCase):
         with self.assertRaises(InvalidBatch): stale.reserve(dict(self.m, batchId='other'))
         self.assertTrue(stale.poisoned)
 
-    def test_real_hybrid_process_death_keeps_remote_intent_across_both_lanes(self):
-        import json
-        import os
-        import subprocess
-        import sys
-        # The file-backed remote is a local test stand-in. Only encrypted bytes
-        # cross the child-process boundary; no municipal/network operation exists.
-        child = r'''
-import hashlib,json,os,sys
-from pathlib import Path
-from live_batch_hybrid import run_hybrid
-from live_batch_persistence import DurableBatchJournal
     def test_remote_cas_requires_exact_lowercase_revision_before_any_request(self):
         from live_batch_persistence import PrivateJournalContents
         class Never:
@@ -100,6 +88,19 @@ from live_batch_persistence import DurableBatchJournal
             with self.assertRaises(InvalidBatch):
                 remote.load()
 
+
+    def test_real_hybrid_process_death_keeps_remote_intent_across_both_lanes(self):
+        import json
+        import os
+        import subprocess
+        import sys
+        # The file-backed remote is a local test stand-in. Only encrypted bytes
+        # cross the child-process boundary; no municipal/network operation exists.
+        child = r'''
+import hashlib,json,os,sys
+from pathlib import Path
+from live_batch_hybrid import run_hybrid
+from live_batch_persistence import DurableBatchJournal
 
 class DiskRemote:
     def load(self):
