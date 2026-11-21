@@ -71,6 +71,34 @@ class SourceTest(unittest.TestCase):
 
 
 class WorkerTest(unittest.TestCase):
+    def test_identity_is_handed_only_to_bridge_removed_before_other_subprocesses(self):
+        import contextlib, io
+        canary='synthetic-private-identity-canary'
+        env=dict(PATH='/synthetic/bin',JAVA_HOME='/synthetic/java',REPORTER_ID_NUMBER=canary,
+                 REPORTER_EMAIL=canary,J106_APP_PASSWORD=canary,TRIAL_DATA_KEY='synthetic-key',
+                 BATCH_PRIVATE_CONTENTS_TOKEN='synthetic-token',GITHUB_TOKEN='synthetic-github')
+        public=io.StringIO()
+        with contextlib.redirect_stdout(public),contextlib.redirect_stderr(public):
+            child=w.take_bridge_identity(env)
+        for key in ('REPORTER_ID_NUMBER','REPORTER_EMAIL','J106_APP_PASSWORD'):
+            self.assertEqual(child[key],canary);self.assertNotIn(key,env)
+        for key in ('TRIAL_DATA_KEY','BATCH_PRIVATE_CONTENTS_TOKEN','GITHUB_TOKEN'):
+            self.assertNotIn(key,child)
+        self.assertNotIn(canary,public.getvalue())
+        source=Path(w.__file__).read_text()
+        self.assertLess(source.index('child = take_bridge_identity(env)'),source.index("subprocess.run(['openssl'"))
+        self.assertLess(source.index('child = take_bridge_identity(env)'),source.index('snapshots = history_snapshot('))
+        self.assertNotIn("'REPORTER_ID_NUMBER'",source)
+        bridge=(Path(__file__).resolve().parents[1]/'app/src/test/java/io/github/reihlinstinct/reporter/municipal/ApprovedCaseBatchBridge.kt').read_text()
+        self.assertNotIn('response.body',bridge)  # An echo cannot put reporter identity into diagnostics.
+        workflow=(Path(__file__).resolve().parents[1]/'.github/workflows/approved-case-batch.yml').read_text()
+        self.assertEqual(workflow.count('REPORTER_ID_NUMBER:'),1)
+        self.assertEqual(workflow.count('secrets.REPORTER_ID_NUMBER'),1)
+        self.assertNotIn('set -x',workflow)
+        upload=workflow.split('uses: actions/upload-artifact@',1)[1]
+        self.assertIn('path: /tmp/approved-case-batch-evidence.tgz.enc',upload)
+        self.assertNotIn('path: /tmp/approved-case-batch\n',upload)
+
     def test_inactive_main_refuses_before_private_staging_or_any_transport(self):
         with patch.object(w.sys,'argv',['worker']), patch.dict(w.os.environ,{},clear=True), \
              patch.object(w,'source_guard') as guard, patch.object(w,'history_snapshot') as snapshot:

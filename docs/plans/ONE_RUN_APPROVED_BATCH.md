@@ -124,3 +124,15 @@ not download unrelated historical photos. A fresh selective fetch of the live
 archive+ledger read899 objects/3,694,391bytes and completed reconciliation in4.2s
 locally using synthetic nonmatching identities, with no claims or city requests.
 This is a read-only plumbing check, not proof of a live batch submission.
+
+Identity hardening: the reporter ID is required by the municipal contact flow,
+so it still enters the filing step as an Actions secret and reaches only the
+narrow JVM child environment. The worker removes all reporter/municipal identity
+keys from its parent environment before OpenSSL or Git starts. None enter
+command arguments or Git's explicit environment. Batch transport diagnostics
+omit response bodies entirely, so city echo fields cannot copy reporter PII.
+Public status remains constant; evidence upload accepts only encrypted archives.
+Synthetic regression canaries verify the handoff, no output, ordering before
+other subprocesses, excluded private-state tokens and encrypted-only upload.
+This reduces inheritance/logging exposure; it is not a claim of memory erasure
+or that environment variables are a secure enclave.

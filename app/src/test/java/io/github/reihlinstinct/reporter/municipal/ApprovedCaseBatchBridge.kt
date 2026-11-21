@@ -95,7 +95,7 @@ class ApprovedCaseBatchBridge(client: MunicipalClient,
                         env("J106_APP_PASSWORD"), diagnostic = { response ->
                             File(env("BATCH_PRIVATE_ROOT"), "response-private.jsonl").appendText(
                                 PythonJson.dumps(linkedMapOf("endpoint" to response.endpoint,
-                                    "status" to response.status, "body" to response.body,
+                                    "status" to response.status,
                                     "failure" to response.failure)) + "\n")
                         }),
                     MunicipalPayloads.buildContact(MunicipalPayloads.Reporter(env("REPORTER_FIRST_NAME"),

@@ -18,7 +18,7 @@ from approved_batch_package import validate, stage_photos
 from approved_batch_history import reconcile
 from audit_legacy_history import Snapshot
 from approved_case_batch import run
-from supervised_api_trial import PrivateTrialClaim, encrypt_record
+from supervised_api_trial import PrivateTrialClaim, encrypt_record, take_bridge_identity
 
 
 def pin_inputs(env, now=None):
@@ -145,6 +145,7 @@ def main():
         need(not sys.argv[1:], 'batch arguments refused')
         need(env.get('APPROVED_BATCH_ROUTE_ENABLED') == 'APPROVED_BATCH_V1', 'batch route not activated')
         source_guard(env)
+        child = take_bridge_identity(env)  # Before OpenSSL/Git: identity is JVM-only.
         os.umask(0o077); root.mkdir(mode=0o700, exist_ok=False)
         from fetch_live_batch import stage
         stage(root/'input.zip.enc', env=env, encrypted_only=True)
@@ -172,9 +173,6 @@ def main():
             need(approved == trials and private_heads(env) == heads, 'batch history changed before reservation')
 
         guard()
-        keys = ('PATH','JAVA_HOME','J106_SUBSCRIPTION_KEY','J106_APP_USERNAME','J106_APP_PASSWORD',
-                'REPORTER_FIRST_NAME','REPORTER_LAST_NAME','REPORTER_PHONE','REPORTER_ID_NUMBER','REPORTER_EMAIL')
-        child = {k: env[k] for k in keys if k in env}
         child.update(BATCH_CASES_AUTHORIZED='APPROVED_CASES_ONCE', BATCH_PRIVATE_ROOT=str(root))
         cp = Path('app/build/batch-bridge/classpath.txt').read_text().strip()
         need(bool(cp), 'batch production bridge unavailable')
