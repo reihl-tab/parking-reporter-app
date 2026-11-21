@@ -8,6 +8,7 @@ class AddressFileCache(
     private val directory: File,
     private val name: String = "addresses-v1.json",
     private val expectedSha256: String = AddressLookupPin.EXPECTED_SHA256,
+    private val openSnapshot: (File) -> InputStream = { it.inputStream() },
 ) {
     init {
         require(name.matches(Regex("[a-z0-9-]+\\.json")))
@@ -35,7 +36,7 @@ class AddressFileCache(
      */
     fun verifiedBytes(): ByteArray = synchronized(lock) {
         check(cached.isFile) { "Address data unavailable" }
-        cached.inputStream().use { snapshot(it) }
+        openSnapshot(cached).use { snapshot(it) }
     }
 
     private fun snapshot(input: InputStream): ByteArray {

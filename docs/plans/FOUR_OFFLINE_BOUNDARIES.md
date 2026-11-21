@@ -30,3 +30,24 @@ or source-pin rotation. No #726-reserved file edit. The namespace-upgrade
 workflow change only retains stderr as evidence; it does not run that workflow.
 Existing accepted/unknown report claims stay held; no resume, release or retry.
 #651/#560 private-binding implementation and exact object/audience remain separate.
+
+## Independent review delta
+
+Claude's exact c347ef0 review found two P2 gaps plus two minor proof/wording
+notes. They are addressed together, not treated as a completed PASS at a new head:
+
+- Refuse absolute twice-area <= 1e-12 square degrees, including decimal
+  collinear examples. This is below the pinned snapshot minimum6.3e-6; all243
+  existing geometries still pass. It is not full topology validation.
+- Run address shard and online contract tests explicitly in repository CI after
+  checkout, with a wiring regression.
+- An injectable snapshot opener tests one open per verifiedBytes call and file
+  replacement at that boundary. Replacing the method with verifiedFile().readBytes()
+  now fails that regression (10 JVM tests, one expected mutant failure).
+- Imported loads capture a verified byte array once and give both directory
+  loader passes streams over that array. The preliminary available() check still
+  reads/hash-checks the file separately; do not describe the entire lookup as a
+  single filesystem read. Every consumed snapshot is bounded and verified.
+
+Updated local proof:262 repository unittest and10 direct cache JVM tests pass;
+all243 pinned CBS geometries accepted. Review delta and new exact-head CI pending.

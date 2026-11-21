@@ -43,14 +43,20 @@ class OnlineStreetDirectory(private val context: Context) {
     fun refresh() { clear(); prepare() }
 
     fun loadForStreets(names: List<String>): StreetDirectory {
-        if (imported.available()) return BundledStreetDirectory.load { imported.verifiedBytes().inputStream() }
+        if (imported.available()) {
+            val bytes = imported.verifiedBytes()
+            return BundledStreetDirectory.load { bytes.inputStream() }
+        }
         return index.loadForStreets(names, ::document)
     }
 
     fun suggestStreets(query: String, limit: Int = 5) = index.suggestStreets(query, limit)
 
     fun loadForLocation(latitude: Double, longitude: Double): StreetDirectory {
-        if (imported.available()) return BundledStreetDirectory.load { imported.verifiedBytes().inputStream() }
+        if (imported.available()) {
+            val bytes = imported.verifiedBytes()
+            return BundledStreetDirectory.load { bytes.inputStream() }
+        }
         return index.loadForLocation(latitude, longitude, ::document)
     }
 

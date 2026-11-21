@@ -89,7 +89,9 @@ def validate_polygons(polygons):
             x0, y0 = ring[0]
             area = math.fsum((a[0]-x0)*(b[1]-y0)-(b[0]-x0)*(a[1]-y0)
                              for a,b in zip(ring,ring[1:]))
-            if area == 0:
+            # Twice-area in square degrees. Decimal collinear positions incur
+            # floating residuals; 1e-12 is far below the pinned minimum 6.3e-6.
+            if abs(area) <= 1e-12:
                 raise ValueError('zero-area polygon ring')
 
 

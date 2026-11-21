@@ -23,6 +23,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Check public address geometry and snapshot consumer contracts
+        run: |
+          python3 -m unittest discover -s tests -p 'test_address_shards.py' -v
+          python3 -m unittest discover -s tests -p 'test_address_online_contract.py' -v
       - name: Check repository foundation
         run: python3 scripts/check_repository.py
       # Android build, unit and emulator/e2e jobs belong to M1.

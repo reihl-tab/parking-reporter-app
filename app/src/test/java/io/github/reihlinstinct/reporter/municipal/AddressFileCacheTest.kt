@@ -42,6 +42,25 @@ class AddressFileCacheTest {
         assertFalse(cache.available())
         assertTrue(root.listFiles()!!.isEmpty())
     }
+    @Test fun snapshotOpensOnceAndVerifiesTheReturnedBytesNotAReopenedFile() {
+        val root = Files.createTempDirectory("snapshot-open-test").toFile()
+        try {
+            fixture().copyTo(File(root, "addresses-v1.json"))
+            var opens = 0
+            val original = fixture().readBytes()
+            val cache = AddressFileCache(root, openSnapshot = { file ->
+                opens++
+                // Replace disk contents after the opener has acquired its bytes.
+                val captured = file.readBytes()
+                file.writeText("replacement at open boundary")
+                captured.inputStream()
+            })
+            assertArrayEquals(original, cache.verifiedBytes())
+            assertEquals(1, opens)
+            assertThrows(AddressLookupMismatchException::class.java) { cache.verifiedBytes() }
+            assertEquals(2, opens)
+        } finally { root.deleteRecursively() }
+    }
     @Test fun verifiedSnapshotSurvivesFileReplacementAndTamperingRefuses() = withCache { cache, _ ->
         fixture().inputStream().use { cache.store(it) }
         val bytes = cache.verifiedBytes()

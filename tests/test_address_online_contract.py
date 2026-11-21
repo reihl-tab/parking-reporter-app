@@ -65,6 +65,11 @@ class OnlineAddressContractTest(unittest.TestCase):
         self.assertNotIn('.verifiedFile()',source)
         self.assertEqual(3,source.count('.verifiedBytes()'))
 
+    def test_address_regressions_are_wired_into_ci(self):
+        workflow=(ROOT/'.github/workflows/repository-checks.yml').read_text()
+        for filename in ('test_address_shards.py','test_address_online_contract.py'):
+            self.assertIn("-p '"+filename+"'",workflow)
+
     def test_network_is_fixed_static_ids_bounded_and_no_redirects(self):
         source=(ROOT/'app/src/main/java/io/github/reihlinstinct/reporter/municipal/OnlineStreetDirectory.kt').read_text()
         self.assertIn('followRedirects(false)',source)
