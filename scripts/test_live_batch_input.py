@@ -73,6 +73,13 @@ class BatchInputTest(unittest.TestCase):
         # Schema version does not infer or authorize a topic's plate policy.
         self.assertEqual('', modern['reports'][0]['plate'])
 
+    def test_huge_integer_coordinates_are_constant_typed_refusals(self):
+        for field in ('latitude', 'longitude'):
+            for sign in (-1, 1):
+                def change(m): m['reports'][0][field] = sign * 10**400
+                with self.assertRaises(InvalidBatch) as error: self.read(self.write(change))
+                self.assertNotIn(str(10**400), str(error.exception))
+
     def test_valid_no_side_effects(self):
         result = self.read(self.write())
         self.assertEqual(result['batchId'], 'synthetic')

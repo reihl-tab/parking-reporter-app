@@ -78,7 +78,7 @@ def validate_manifest(m, files, subjects):
         text(report["address"], 300)
         for field, bound in (("latitude", 90), ("longitude", 180)):
             value = report[field]
-            need(type(value) in (int, float) and math.isfinite(value) and -bound <= value <= bound)
+            need(type(value) in (int, float) and -bound <= value <= bound and math.isfinite(value))
         if not modern or report["capturedAt"] is not None:
             text(report["capturedAt"], 40)
             try:

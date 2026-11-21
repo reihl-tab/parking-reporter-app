@@ -236,7 +236,7 @@ def derive_manifest(m, files, directory, subjects, topic_policy):
                 # A known explicit address must not contradict supplied coordinates.
                 # Strict lookup fails closed on missing/ambiguous points here too.
                 a, b = address_location(address, directory)
-                need(type(lat) in (int, float) and type(lon) in (int, float) and math.isfinite(lat) and math.isfinite(lon), 'invalid coordinates')
+                need(type(lat) in (int, float) and type(lon) in (int, float) and -90 <= lat <= 90 and -180 <= lon <= 180 and math.isfinite(lat) and math.isfinite(lon), 'invalid coordinates')
                 need(math.hypot((a - lat) * 111320, (b - lon) * 111320 * math.cos(math.radians(lat))) <= ADDRESS_TOLERANCE_METERS, 'address coordinate conflict')
         else:
             lat, lon = address_location(address, directory)
@@ -252,7 +252,7 @@ def derive_manifest(m, files, directory, subjects, topic_policy):
             if 'sha256' in photo:
                 digest(photo['sha256']); need(photo['sha256'] == actual, 'photo digest mismatch')
             photos.append({'path': path, 'sha256': actual})
-        need(type(lat) in (int, float) and type(lon) in (int, float) and math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180, 'invalid coordinates')
+        need(type(lat) in (int, float) and type(lon) in (int, float) and -90 <= lat <= 90 and -180 <= lon <= 180 and -90 <= lat <= 90 and -180 <= lon <= 180 and math.isfinite(lat) and math.isfinite(lon), 'invalid coordinates')
         captured = raw.get('capturedAt')
         if captured is None:
             times = {exif_capture(files[p['path']]) for p in photos}
