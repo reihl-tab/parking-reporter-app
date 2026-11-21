@@ -30,6 +30,30 @@ class AddressFileCache(
         cached
     }
 
+    /** One bounded open supplies the exact verified bytes consumed by the caller.
+     * A later file replacement cannot substitute unchecked bytes after this read.
+     */
+    fun verifiedBytes(): ByteArray = synchronized(lock) {
+        check(cached.isFile) { "Address data unavailable" }
+        cached.inputStream().use { snapshot(it) }
+    }
+
+    private fun snapshot(input: InputStream): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= MAX_BYTES) { "Address data too large" }
+            output.write(buffer, 0, count)
+        }
+        val bytes = output.toByteArray()
+        verify(bytes.inputStream())
+        return bytes
+    }
+
     /** Validation precedes replacement. Failed network/import leaves the last good cache intact. */
     fun store(input: InputStream): Unit = synchronized(lock) {
         check(directory.isDirectory || directory.mkdirs()) { "Address cache unavailable" }

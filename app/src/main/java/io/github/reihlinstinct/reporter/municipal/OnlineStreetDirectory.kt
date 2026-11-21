@@ -43,14 +43,14 @@ class OnlineStreetDirectory(private val context: Context) {
     fun refresh() { clear(); prepare() }
 
     fun loadForStreets(names: List<String>): StreetDirectory {
-        if (imported.available()) return BundledStreetDirectory.load { imported.verifiedFile().inputStream() }
+        if (imported.available()) return BundledStreetDirectory.load { imported.verifiedBytes().inputStream() }
         return index.loadForStreets(names, ::document)
     }
 
     fun suggestStreets(query: String, limit: Int = 5) = index.suggestStreets(query, limit)
 
     fun loadForLocation(latitude: Double, longitude: Double): StreetDirectory {
-        if (imported.available()) return BundledStreetDirectory.load { imported.verifiedFile().inputStream() }
+        if (imported.available()) return BundledStreetDirectory.load { imported.verifiedBytes().inputStream() }
         return index.loadForLocation(latitude, longitude, ::document)
     }
 
@@ -67,7 +67,7 @@ class OnlineStreetDirectory(private val context: Context) {
                 body.byteStream().use { cache.store(it) }
             }
         }
-        val root = PythonJson.loads(cache.verifiedFile().readText(Charsets.UTF_8)) as Map<String, Any?>
+        val root = PythonJson.loads(cache.verifiedBytes().toString(Charsets.UTF_8)) as Map<String, Any?>
         require(root["version"] == 1L)
         return root
     }
