@@ -6,5 +6,5 @@ class RegistryLanguageCoverageTest(unittest.TestCase):
         self.assertIn('inactiveRecordLineShowsInHebrew',text)
         self.assertIn('activeRecordHasNoInactiveLineInHebrew',text)
         block=text.split('inactiveRecordLineShowsInAnotherLanguageOnlyWhenInactive',1)[1]
-        self.assertIn('val other = "en"',block)
+        self.assertIn('single { it.nativeName == "English" }.code',block)
         self.assertNotIn('languages.first',block)
