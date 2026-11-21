@@ -180,8 +180,8 @@ def validate_trial_coordinates(report):
     import math
     lat, lon = report['latitude'], report['longitude']
     need(type(lat) in (int, float) and type(lon) in (int, float) and
-         math.isfinite(lat) and math.isfinite(lon) and
-         31.65 <= lat <= 31.95 and 35.05 <= lon <= 35.35, 'trial coordinate envelope refused')
+         31.65 <= lat <= 31.95 and 35.05 <= lon <= 35.35 and
+         math.isfinite(lat) and math.isfinite(lon), 'trial coordinate envelope refused')
     need(report['subjectCode'] == '1137', 'only approved crosswalk topic permitted')
 
 

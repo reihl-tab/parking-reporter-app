@@ -202,6 +202,16 @@ class TrialTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 trial.validate_trial_coordinates(dict(self.report, latitude=lat, longitude=lon))
 
+    def test_gps_only_envelope_huge_numbers_are_constant_typed_refusals(self):
+        from supervised_api_trial import validate_trial_coordinates
+        from live_batch_input import InvalidBatch
+        for axis in ('latitude', 'longitude'):
+            for sign in (-1, 1):
+                report = dict(latitude=31.77, longitude=35.21, subjectCode='1137')
+                report[axis] = sign * 10 ** 400
+                with self.assertRaisesRegex(InvalidBatch, '^trial coordinate envelope refused$'):
+                    validate_trial_coordinates(report)
+
     def test_expiry_at_each_write_boundary_stops_without_replay(self):
         from datetime import datetime, timezone
         config = json.loads((Path(trial.__file__).parent / 'supervised_trial_activation.json').read_text())
