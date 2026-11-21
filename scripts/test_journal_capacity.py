@@ -132,4 +132,15 @@ class CapacityTest(unittest.TestCase):
             with self.assertRaises(InvalidBatch): remote.save('a' * 40, b'x' * (storage.MAX_ENVELOPE + 1))
 
 
+    def test_trial_claim_and_journal_envelopes_cannot_be_cross_decoded(self):
+        from supervised_api_trial import encrypt_record
+        from approved_batch_history import decrypt_claim
+        trial = encrypt_record({'state': 'creating', 'synthetic': True}, PASSWORD)
+        journal = storage.seal(b'SQLite format 3\x00' + b'synthetic', PASSWORD)
+        with self.assertRaises(ValueError): storage.unseal(trial, PASSWORD)
+        with self.assertRaises(ValueError): decrypt_claim(journal, PASSWORD)
+        # Distinct formats/AAD are not separate derived key domains. Keep the
+        # key-separation migration acceptance open, and preserve old ciphertext.
+
+
 if __name__ == '__main__': unittest.main()
