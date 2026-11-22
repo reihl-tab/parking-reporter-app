@@ -103,6 +103,15 @@ contacted, completed receipts are written to the encrypted result, and the uncer
 in its primary claim for manual reconciliation (see the orphan reservation note above). Because the
 workflow is main-only, merging to main while a batch runs invalidates its source guard.
 
+Build the package with `python3 scripts/build_report_batch_package.py SPEC.json OUT.zip` (offline, no
+credentials). The spec lists, per case, the approved report fields, the untouched original files
+(JPEG or PNG, hashed as they are) and the approved sanitized outgoing JPEGs in the same order. The
+tool writes the `cases/NNN/` layout, then reads the result back through the worker's own validator,
+deleting the output if it would be refused, and prints the package SHA-256. Encrypt and pin the outer
+file with the existing batch steps. Synthetic tests also run the real history check over a Git
+snapshot with a general package: every original and outgoing photo of every case, the case wording and
+photo-hash aliases are held.
+
 ## End of a submission
 
 The assistant that dispatches owns monitoring and branch deletion. Read the
