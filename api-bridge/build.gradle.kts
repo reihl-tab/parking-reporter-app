@@ -16,7 +16,7 @@ kotlin.sourceSets.main {
 }
 kotlin.sourceSets.test {
     kotlin.srcDir("../app/src/test/java")
-    listOf("BatchMunicipalBridgeTest", "SupervisedApiTrialBridgeTest", "TwoCarCiBridgeTest", "ApprovedCaseBatchBridgeTest", "ApprovedReportCiBridgeTest", "ApprovedReportBatchBridgeTest", "ItmTest", "MunicipalPayloadsTest", "PythonJsonTest", "MunicipalClientContractTest").forEach {
+    listOf("BatchMunicipalBridgeTest", "SupervisedApiTrialBridgeTest", "TwoCarCiBridgeTest", "ApprovedCaseBatchBridgeTest", "ApprovedReportCiBridgeTest", "ApprovedReportBatchBridgeTest", "VerifiedStreetAliasTest", "ItmTest", "MunicipalPayloadsTest", "PythonJsonTest", "MunicipalClientContractTest").forEach {
         kotlin.include("io/github/reihlinstinct/reporter/municipal/$it.kt")
     }
 }
@@ -25,6 +25,7 @@ kotlin.sourceSets.test {
         kotlin.include("io/github/reihlinstinct/reporter/core/$it.kt")
     }
 }
+sourceSets.main { resources.srcDir("../app/src/main/resources") }
 sourceSets.test { resources.srcDir("../app/src/test/resources") }
 sourceSets.main { java.srcDir("../scripts/jvm"); java.include("ApiOutgoingPhoto.java") }
 sourceSets.test { java.srcDir("../scripts/jvm"); java.include("ApiOutgoingPhotoTest.java") }
