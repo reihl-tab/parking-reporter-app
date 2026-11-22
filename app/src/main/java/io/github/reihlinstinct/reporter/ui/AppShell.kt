@@ -469,7 +469,9 @@ fun AppShell(
                     is MultiPhotoImport.Prepared.Ready -> {
                         try {
                             val updated = current.addPhotos(prepared.photos)
-                            val position = current.extraPhotos.size
+                            // Whole-set 1-based position: the primary is 1, the first extra is 2,
+                            // matching the strip's displayed numbering (extra #1 shows as photo 2).
+                            val position = current.extraPhotos.size + 1
                             val claims = prepared.photos.mapIndexed { i, p -> PhotoClaim(p.evidence.originalSha256, current.evidence.stableId,
                                 p.evidence.stableId, p.relativePath, position + i + 1) }
                             withContext(Dispatchers.IO) {
