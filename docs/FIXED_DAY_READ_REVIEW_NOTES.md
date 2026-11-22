@@ -8,7 +8,7 @@ Login uses `Success`, while the established app history contract uses `is_succes
 
 `createdon` is the history timestamp field. Explicit offsets are converted to Asia/Jerusalem before comparing with the fixed date. The zone of an unzoned timestamp is not independently established. Such a record is retained only when both UTC and Jerusalem interpretations give the authorized date. Ambiguous near-midnight values, missing dates and malformed values are excluded. The artifact records only excluded counts, never the excluded incident objects. Clock checks before Login, before GET and after GET remain separate protections.
 
-The tests use invented records, not copied case data. The conventional identity fixture is synthetic and was not read from reporter secrets. The offline suite has 18 tests, including payload-date filtering and both timezone boundaries. There has been no successful live API-contract validation in this PR.
+The tests use invented records, not copied case data. The conventional identity fixture is synthetic and was not read from reporter secrets. The offline suite has 19 tests, including payload-date filtering and both timezone boundaries. There has been no successful live API-contract validation in this PR.
 
 ## Dependencies to include in independent review
 
@@ -23,6 +23,6 @@ These notes do not replace an independent review or authorize execution. Earlier
 
 ## Encryption and retention
 
-Only `day-records.json.enc` is uploaded, with one-day artifact retention. Plaintext is created exclusively with mode 0600 under a private directory and removed by the encryption trap and final cleanup. The workflow uses the existing AES-256-CBC/PBKDF2 scheme, SHA-256 derivation, a random salt and 200,000 iterations. It does not rotate the existing key.
+Only `day-records.json.enc` is uploaded, with one-day artifact retention. Plaintext is created exclusively with mode 0600 under a private directory and removed by the encryption trap and a separate always-run staging cleanup step. A failed VPN teardown cannot skip that separate step. An offline shell test injects teardown exit 23 with a partial synthetic plaintext file and checks its removal. This does not promise cleanup after a force-killed runner. The workflow uses the existing AES-256-CBC/PBKDF2 scheme, SHA-256 derivation, a random salt and 200,000 iterations. It does not rotate the existing key.
 
 The owner recalls that `TRIAL_DATA_KEY` was generated randomly. No generation record or independently verified entropy measurement is available. That is an owner's recollection, not a verified key-strength claim. Algorithm/key size and password length alone would not prove the entropy of the stored secret. Never print or expose its value to make that check. One-day retention is the workflow's explicit setting, not a claim that an artifact was already uploaded or deleted.

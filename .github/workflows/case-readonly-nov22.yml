@@ -64,8 +64,9 @@ jobs:
           path: /tmp/city-readonly/day-records.json.enc
           if-no-files-found: error
           retention-days: 1
-      - name: Always remove tunnel and private staging
+      - name: Always remove tunnel
         if: ${{ always() }}
-        run: |
-          sudo python3 trial/l2tp.py down
-          rm -rf /tmp/city-readonly
+        run: sudo python3 trial/l2tp.py down
+      - name: Always remove private staging independently
+        if: ${{ always() }}
+        run: rm -rf /tmp/city-readonly

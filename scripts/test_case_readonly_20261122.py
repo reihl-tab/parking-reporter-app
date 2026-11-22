@@ -1,5 +1,9 @@
 import io
 import json
+import os
+import re
+import subprocess
+import tempfile
 from pathlib import Path
 import sys
 import unittest
@@ -91,6 +95,34 @@ class ReadOnly(unittest.TestCase):
     def test_source_has_no_city_write_endpoints(self):
         source=Path(r.__file__).read_text()
         for endpoint in ['CreateCase','AddCaseFile','RegisterContact']:self.assertNotIn(endpoint,source)
+
+class CleanupFailure(unittest.TestCase):
+    def test_staging_removal_is_independent_of_failed_vpn_teardown(self):
+        workflow=(Path(__file__).resolve().parents[1]/'.github/workflows/case-readonly-nov22.yml').read_text()
+        steps=re.split(r'^      - name: ', workflow, flags=re.M)[1:]
+        tunnel=next(step for step in steps if step.startswith('Always remove tunnel\n'))
+        staging=next(step for step in steps if step.startswith('Always remove private staging independently\n'))
+        self.assertIn('if: ${{ always() }}',tunnel)
+        self.assertIn('if: ${{ always() }}',staging)
+        self.assertLess(workflow.index(tunnel),workflow.index(staging))
+        tunnel_command=tunnel.split('        run: ',1)[1].strip()
+        staging_command=staging.split('        run: ',1)[1].strip()
+        self.assertEqual(tunnel_command,'sudo python3 trial/l2tp.py down')
+        self.assertEqual(staging_command,'rm -rf /tmp/city-readonly')
+        with tempfile.TemporaryDirectory() as root:
+            target=Path(root)/'private-staging';target.mkdir(mode=0o700)
+            # Model an interrupted JSON write, before the encryption step/trap runs.
+            (target/'day-records.json').write_text('synthetic incomplete JSON {')
+            env=dict(os.environ,STAGING_TEST=str(target))
+            teardown=subprocess.run(['bash','-e','-o','pipefail','-c',
+                'sudo() { return 23; };\n'+tunnel_command],env=env,capture_output=True)
+            self.assertEqual(teardown.returncode,23)
+            self.assertTrue(target.exists())
+            cleanup=subprocess.run(['bash','-e','-o','pipefail','-c',
+                staging_command.replace('/tmp/city-readonly','"$STAGING_TEST"')],
+                env=env,capture_output=True)
+            self.assertEqual(cleanup.returncode,0)
+            self.assertFalse(target.exists())
 
 class SourceReview(unittest.TestCase):
     def test_exact_head_pass_only(self):
