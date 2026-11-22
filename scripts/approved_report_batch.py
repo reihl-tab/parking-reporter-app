@@ -35,6 +35,9 @@ def check_batch(manifests):
              report['reportId'] not in ids, 'batch report identity refused')
         ids.add(report['reportId'])
         for sha in [o['sha256'] for o in manifest['originals']] + [p['sha256'] for p in report['photos']]:
+            # Deliberately stricter than the single route: one set covers originals AND outgoing
+            # photos, so a case whose own original bytes equal its outgoing JPEG is refused too,
+            # not only cross-case repeats. Fails closed; single-route admission is unchanged.
             need(sha not in hashes, 'repeated batch photo refused')
             hashes.add(sha)
 

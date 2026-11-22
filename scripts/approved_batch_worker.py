@@ -150,6 +150,23 @@ def history_snapshot(root, env, heads, photo_oids):
     return snapshots
 
 
+def run_general_preserving_receipts(root, manifests, adapter, claim_factory, reconcile, guard,
+                                    run_id, password):
+    """General route: every COMPLETED receipt is persisted even when a later case stops the batch.
+
+    The uncertain case is never written here; its primary claim keeps it for reconcile. The
+    exception propagates so the caller prints the fixed stop line.
+    """
+    import approved_report_batch as general_batch
+    done = []
+    try:
+        general_batch.run_batch(manifests, api=adapter, claim_factory=claim_factory,
+                                reconcile=reconcile, guard=guard, run_id=run_id, results=done)
+    finally:
+        # Completed receipts survive a later stop; claims keep the uncertain case.
+        (Path(root)/'result.json.enc').write_bytes(encrypt_record({'reports': done}, password))
+
+
 def main():
     env = os.environ
     if sys.argv[1:] == ['--source-only']:
@@ -208,14 +225,8 @@ def main():
             adapter = BridgeAdapter(['java','-cp',cp,'io.github.reihlinstinct.reporter.municipal.'+bridge_class],child,error)
             claims = lambda original: PrivateTrialClaim(original,env['BATCH_PRIVATE_CONTENTS_TOKEN'],password)
             if general:
-                done = []
-                try:
-                    general_batch.run_batch(manifests, api=adapter, claim_factory=claims,
-                                            reconcile=reconcile_current, guard=guard, run_id=env['GITHUB_RUN_ID'],
-                                            results=done)
-                finally:
-                    # Completed receipts survive a later stop; claims keep the uncertain case.
-                    (root/'result.json.enc').write_bytes(encrypt_record({'reports': done}, password))
+                run_general_preserving_receipts(root, manifests, adapter, claims,
+                                                reconcile_current, guard, env['GITHUB_RUN_ID'], password)
             else:
                 results = run(cases, api=adapter, claim_factory=claims,
                               reconcile=reconcile_current, guard=guard, run_id=env['GITHUB_RUN_ID'])

@@ -57,7 +57,8 @@ def build(spec, out_path, base=Path('.')):
     entries['manifest.json'] = json.dumps(dict(schemaVersion=1, cases=pins), sort_keys=True).encode()
     out = Path(out_path)
     need(not out.exists(), 'refusing to overwrite an existing package')
-    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as archive:
+    # 'x' makes the no-overwrite guarantee atomic: no check-then-open window.
+    with zipfile.ZipFile(out, 'x', zipfile.ZIP_DEFLATED) as archive:
         for name in sorted(entries): archive.writestr(name, entries[name])
     try:
         validate_batch_package(out)  # same validator as the worker
