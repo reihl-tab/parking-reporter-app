@@ -2,7 +2,7 @@
 
 `tools/mock_municipal/server.py` is the shared, standard-library-only server for Android, iOS and bounded-reader integration tests under #522. It binds `127.0.0.1` only. It never connects to the city, starts a VPN, reads credentials, or writes report data to disk. All tokens, case IDs, numbers, catalog entries and records are synthetic.
 
-This is a test stand-in, not a municipal specification. Passing these tests does not prove the live API, VPN, authentication, upload, or a real case's status.
+This is a test stand-in, not a municipal specification. Passing these tests does not prove the live API, VPN, authentication, upload, or a real case's status. See [endpoint provenance and open contract gaps](MOCK_MUNICIPAL_PROVENANCE.md). In particular, the GetContactCases `is_success: true` envelope is currently a reader expectation, not a verified capture; agreement between this mock and that reader is not external validation.
 
 ## Start and stop
 
@@ -29,6 +29,10 @@ Under `/CRMCityConnect/api/jerusalem/`:
 A subscription-key header must be present. This checks presence only, not validity. The mock does not authenticate a reporter, enforce VPN connectivity, or capture real identities. POST request bodies must be JSON objects; case payloads are hashed, not stored, for synthetic duplicate detection. Request counters contain endpoint names only. `GetContactCases` is a fixture response, not a persisted ledger of earlier synthetic submissions.
 
 Success for POSTs is boolean `Success: true`. Success for case reads is boolean `is_success: true`; the catalog is an array. Case IDs have `mock-` prefixes and case numbers have a `0000-` prefix. Field shapes used by these clients are tested; record contents, duplicate behavior, catalog values, and unauthorized-response bodies remain assumptions. The mock is not evidence for any new production endpoint. The apps' production URLs and absence of case-status client methods are unchanged.
+
+## Documented asynchronous case variant
+
+`queued_case` on CreateCase returns boolean success, a zero CRM GUID, a synthetic nonzero web ID and no case number. This shape is documented from real observations in [PHOTO_ATTACHMENT_663.md](PHOTO_ATTACHMENT_663.md); the fixture values here are invented. The scenario does not consume preceding Login/contact calls. In this mode, attachment checks the exact returned CRM/web pair and rejects substituting one ID for the other. State-machine tests must preserve the accepted case and use the web ID for history when a numeric number is absent. This is not a new live filing or lookup.
 
 ## Failure scenarios
 
