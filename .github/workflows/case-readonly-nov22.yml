@@ -53,15 +53,15 @@ jobs:
           TRIAL_DATA_KEY: ${{ secrets.TRIAL_DATA_KEY }}
         run: |
           set -euo pipefail
-          trap 'rm -f /tmp/city-readonly/selected-cases.json' EXIT
+          trap 'rm -f /tmp/city-readonly/day-records.json' EXIT
           test -n "$TRIAL_DATA_KEY"
-          openssl enc -aes-256-cbc -pbkdf2 -md sha256 -iter 200000 -salt -in /tmp/city-readonly/selected-cases.json -out /tmp/city-readonly/selected-cases.json.enc -pass env:TRIAL_DATA_KEY
-          test -s /tmp/city-readonly/selected-cases.json.enc
+          openssl enc -aes-256-cbc -pbkdf2 -md sha256 -iter 200000 -salt -in /tmp/city-readonly/day-records.json -out /tmp/city-readonly/day-records.json.enc -pass env:TRIAL_DATA_KEY
+          test -s /tmp/city-readonly/day-records.json.enc
       - name: Encrypted own day evidence only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: encrypted-nov22-day-records
-          path: /tmp/city-readonly/selected-cases.json.enc
+          path: /tmp/city-readonly/day-records.json.enc
           if-no-files-found: error
           retention-days: 1
       - name: Always remove tunnel and private staging

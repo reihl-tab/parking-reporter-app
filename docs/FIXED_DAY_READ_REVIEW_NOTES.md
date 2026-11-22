@@ -1,0 +1,28 @@
+# Fixed-day own-case read: review notes
+
+This is a one-attempt read, not a filing route. No municipal create, contact or attachment endpoint is called. The configured reporter identity is a secret, never a fixture from the tests. Any execution still needs the exact-source independent review gate and the existing workflow dispatch checks.
+
+## Response and day scope
+
+Login uses `Success`, while the established app history contract uses `is_success` and `incidents`. The latter must be exactly true. A Login-style `Success: true` alone is not a successful history response.
+
+`createdon` is the history timestamp field. Explicit offsets are converted to Asia/Jerusalem before comparing with the fixed date. The zone of an unzoned timestamp is not independently established. Such a record is retained only when both UTC and Jerusalem interpretations give the authorized date. Ambiguous near-midnight values, missing dates and malformed values are excluded. The artifact records only excluded counts, never the excluded incident objects. Clock checks before Login, before GET and after GET remain separate protections.
+
+The tests use invented records, not copied case data. The conventional identity fixture is synthetic and was not read from reporter secrets. The offline suite has 18 tests, including payload-date filtering and both timezone boundaries. There has been no successful live API-contract validation in this PR.
+
+## Dependencies to include in independent review
+
+Read these files at the final exact source, not only the PR patches:
+
+- `scripts/case_readonly_source_guard.py` and its imported `scripts/submission_branch.py:github_read`. The latter uses a fixed GitHub repository URL, refuses redirects, has a 45-second timeout and a 2 MiB response bound. The source guard accepts only a matching full source SHA and one successful independent-review status.
+- `trial/l2tp.py`, especially `connect_bounded`, `up`, `verify_municipal_routes` and `down`. Only tunnel setup retries, at most three attempts. It makes no municipal requests. It checks established IKE and transport SAs, installs the PPP routes and HTTPS kill switch, blocks private destinations through the tunnel and checks municipal routes before returning. Diagnostics expose fixed classifications, not credentials or addresses. Cleanup removes only the helper's own configuration and firewall state.
+- The source-guard import chain through `live_batch_input.py`, `supervised_api_trial.py` and `two_car_ci.py`. No filing function is invoked by this read workflow.
+- Existing regression suites `scripts/test_api_vpn_login_proof.py`, `scripts/test_supervised_api_trial.py` and `tests/test_vpn_submit.py`.
+
+These notes do not replace an independent review or authorize execution. Earlier independent review covered the VPN/source-reader callers; reviewers should recheck the final source and their own coverage.
+
+## Encryption and retention
+
+Only `day-records.json.enc` is uploaded, with one-day artifact retention. Plaintext is created exclusively with mode 0600 under a private directory and removed by the encryption trap and final cleanup. The workflow uses the existing AES-256-CBC/PBKDF2 scheme, SHA-256 derivation, a random salt and 200,000 iterations. It does not rotate the existing key.
+
+The owner recalls that `TRIAL_DATA_KEY` was generated randomly. No generation record or independently verified entropy measurement is available. That is an owner's recollection, not a verified key-strength claim. Algorithm/key size and password length alone would not prove the entropy of the stored secret. Never print or expose its value to make that check. One-day retention is the workflow's explicit setting, not a claim that an artifact was already uploaded or deleted.
