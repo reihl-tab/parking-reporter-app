@@ -31,6 +31,22 @@ class SharedMunicipalSubmissionContractTest {
         }
     }
 
+    @Test fun queuedCaseCompletesWithTheExactReturnedPairAndHistoryUsesWebFallback() {
+        SharedPythonMunicipalServer.start().use { server ->
+            server.failNext("queued_case", "CreateCase")
+            val store = InMemorySubmissionStateStore()
+            val result = SubmissionStateMachine(client(server)).submit(store, linkedMapOf(), linkedMapOf(), jpeg)
+            assertTrue(result is SubmissionResult.Submitted)
+            assertEquals("00000000-0000-0000-0000-000000000000", result.case["CaseIdInCRM"])
+            assertEquals("mock-web-1", result.case["WebCaseIdInCRM"])
+            assertEquals(null, result.case["CaseNumberInCRM"])
+            assertEquals("complete", store.stored!!["status"])
+            assertEquals("mock-web-1", historyIdentifier(store.stored!!))
+            assertEquals(1, server.counts().getInt("CreateCase"))
+            assertEquals(1, server.counts().getInt("AddFileToCase"))
+        }
+    }
+
     @Test fun uncertainCreationStaysHeldAndCannotBeBlindlyRetried() {
         SharedPythonMunicipalServer.start().use { server ->
             for (mode in listOf("drop", "rate_limit", "server_error", "bad_success", "missing_success", "bad_json")) {

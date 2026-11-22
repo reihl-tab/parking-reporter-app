@@ -47,6 +47,28 @@ class SharedMunicipalHttpContractTest {
         }
     }
 
+    @Test fun documentedQueuedCaseVariantPreservesZeroCrmWebPairWithoutInventingANumber() {
+        SharedPythonMunicipalServer.start().use { server ->
+            server.failNext("queued_case", "CreateCase")
+            val api = client(server)
+            val token = api.login()
+            val receipt = api.createCase(token, linkedMapOf(), linkedMapOf())
+            val crm = receipt["CaseIdInCRM"] as String
+            val web = receipt["WebCaseIdInCRM"] as String
+            assertEquals("00000000-0000-0000-0000-000000000000", crm)
+            assertEquals("mock-web-1", web)
+            assertFalse(receipt.containsKey("CaseNumberInCRM"))
+            assertThrows(MunicipalApiException::class.java) {
+                api.attachPhoto(token, web, web, "synthetic.jpg", byteArrayOf(1))
+            }
+            // The simulator checks the returned pair in this mode. This only
+            // succeeds if the real client serializes zero CRM and web separately.
+            api.attachPhoto(token, crm, web, "synthetic.jpg", byteArrayOf(1))
+            assertEquals(1, server.counts().getInt("CreateCase"))
+            assertEquals(2, server.counts().getInt("AddFileToCase"))
+        }
+    }
+
     @Test fun invalidResponsesAreRejectedOnceAtEveryPostBoundary() {
         SharedPythonMunicipalServer.start().use { server ->
             val modes = listOf("bad_success", "missing_success", "failure", "bad_json", "non_object",

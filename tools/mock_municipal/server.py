@@ -50,7 +50,7 @@ CATEGORIES = [
         {"subjectCode": "900002", "categoryName": "בדיקה נוספת", "children": []},
     ]},
 ]
-MODES = {"ok", "rate_limit", "server_error", "slow", "bad_json", "bad_success", "failure", "duplicate", "redirect", "drop", "missing_success", "non_object", "oversized", "unauthorized", "missing_token", "bad_cases_list", "bad_case_item"}
+MODES = {"ok", "rate_limit", "server_error", "slow", "bad_json", "bad_success", "failure", "duplicate", "redirect", "drop", "missing_success", "non_object", "oversized", "unauthorized", "missing_token", "bad_cases_list", "bad_case_item", "queued_case"}
 MAX_BODY = 16 * 1024 * 1024
 
 
@@ -67,13 +67,14 @@ def reset(initial="ok", delay=3.0):
     with LOCK:
         STATE.clear()
         STATE.update(mode=initial, endpoint=None, count=None, delay=delay,
-                     stats={}, seen_cases={}, next_case=1, tokens=set())
+                     stats={}, seen_cases={}, next_case=1, tokens=set(),
+                     created_refs={}, strict_refs=False)
 
 
 def scenario_for(endpoint):
     with LOCK:
         mode, ep, count = STATE["mode"], STATE["endpoint"], STATE["count"]
-        cases_only = mode in {"bad_cases_list", "bad_case_item"} and endpoint != "GetContactCases"
+        cases_only = (mode in {"bad_cases_list", "bad_case_item"} and endpoint != "GetContactCases") or (mode == "queued_case" and endpoint != "CreateCase")
         if mode == "ok" or cases_only or (ep and ep != endpoint):
             return "ok", STATE["delay"]
         if count is not None:
@@ -250,10 +251,22 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {"Success": False, "Message": "duplicate (assumed)"})
                 n = STATE["next_case"]; STATE["next_case"] += 1
                 STATE["seen_cases"][key] = n
-            return self._send(200, {"Success": True, "CaseIdInCRM": "mock-case-%d" % n,
-                                    "WebCaseIdInCRM": "mock-web-%d" % n,
-                                    "CaseNumberInCRM": "0000-%07d" % n})
+                crm = "00000000-0000-0000-0000-000000000000" if mode == "queued_case" else "mock-case-%d" % n
+                web = "mock-web-%d" % n
+                STATE["created_refs"][web] = crm
+                if mode == "queued_case":
+                    STATE["strict_refs"] = True
+            result = {"Success": True, "CaseIdInCRM": crm, "WebCaseIdInCRM": web}
+            if mode != "queued_case":
+                result["CaseNumberInCRM"] = "0000-%07d" % n
+            return self._send(200, result)
         if endpoint == "AddFileToCase":
+            with LOCK:
+                strict = STATE["strict_refs"]
+                refs = dict(STATE["created_refs"])
+            crm, web = body.get("caseIdInCRM"), body.get("webCaseIdInCRM")
+            if strict and (not isinstance(crm, str) or not isinstance(web, str) or refs.get(web) != crm):
+                return self._send(422, {"Success": False})
             content = body.get("fileContent", "")
             if not isinstance(content, str):
                 raise BadRequest()

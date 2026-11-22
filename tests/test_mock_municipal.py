@@ -242,6 +242,22 @@ class MockMunicipalTest(unittest.TestCase):
             with self.assertRaises(FileExistsError): publish_ready(alias, origin)
             self.assertEqual(path.read_bytes(), data)
 
+    def test_documented_queued_case_variant_keeps_the_exact_identifier_pair(self):
+        self.ctl("scenario", {"mode": "queued_case", "count": 1})
+        self.assertIs(json.loads(self.post("Login", {})[1])["Success"], True)
+        status, raw = self.post("CreateCase", {})
+        receipt = json.loads(raw)
+        self.assertEqual(status, 200)
+        self.assertIs(receipt["Success"], True)
+        self.assertEqual(receipt["CaseIdInCRM"], "00000000-0000-0000-0000-000000000000")
+        self.assertEqual(receipt["WebCaseIdInCRM"], "mock-web-1")
+        self.assertNotIn("CaseNumberInCRM", receipt)
+        # Copying the web ID over the zero CRM ID must not accidentally pass.
+        for crm, web in [("mock-web-1", "mock-web-1"), (receipt["CaseIdInCRM"], "wrong-web"), (None, [])]:
+            self.assertEqual(self.post("AddFileToCase", {"caseIdInCRM": crm, "webCaseIdInCRM": web})[0], 422)
+        self.assertEqual(self.post("AddFileToCase", {"caseIdInCRM": receipt["CaseIdInCRM"],
+                                                   "webCaseIdInCRM": receipt["WebCaseIdInCRM"]})[0], 200)
+
     def test_cli_port_zero_publishes_a_live_server_and_cleans_up(self):
         import subprocess
         import tempfile
