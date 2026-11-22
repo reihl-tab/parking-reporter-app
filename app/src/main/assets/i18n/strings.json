@@ -2877,6 +2877,14 @@
       "am": "ከማዕከለ ስዕላት ፎቶዎችን ጨምር",
       "fr": "Ajouter des photos de la galerie"
     },
+    "photos.add_camera": {
+      "he": "צלם תמונה נוספת",
+      "en": "Take another photo",
+      "ar": "التقاط صورة أخرى",
+      "ru": "Сделать ещё одно фото",
+      "am": "ሌላ ፎቶ አንሳ",
+      "fr": "Prendre une autre photo"
+    },
     "photos.send_note": {
       "he": "שליחת פנייה עם כמה תמונות עדיין לא פעילה, לא נשלח דבר",
       "en": "Sending a report with several photos is not enabled yet; nothing was sent",

@@ -363,9 +363,11 @@ fun AppShell(
         }
     }
     var pendingCategory by remember { mutableStateOf<String?>(null) }
+    // True only while the camera is open to ADD a shot to the current draft (not to start a new report).
+    var appendCamera by remember { mutableStateOf(false) }
     // The hint lives only for one camera session: it is cleared on any page other than the
     // camera (system Back, bottom nav, another entry) and is read only by a camera capture.
-    LaunchedEffect(page) { if (page != "camera") pendingCategory = null }
+    LaunchedEffect(page) { if (page != "camera") { pendingCategory = null; appendCamera = false } }
     fun startReview(file: File, usePhotoLocation: Boolean = true, categoryHint: String? = null) {
         io.github.reihlinstinct.reporter.security.ReviewRecoveryOwner.controller?.terminal()
         // One-shot starting choice from the assistant entry; the person can change it in review.
@@ -440,10 +442,10 @@ fun AppShell(
     }
     // Additional photos for the CURRENT draft: the whole selection is copied, read and claimed in one SQLite
     // transaction against the revision it started from, or nothing is kept (every copied file is deleted).
-    fun addPhotos(uris: List<Uri>) {
-        val current = draft ?: return
+    fun addPhotos(uris: List<Uri>, capturedTemp: File? = null) {
+        val current = draft ?: run { capturedTemp?.let { GalleryImport.deleteOrphaned(it) }; return }
         val startRevision = revision
-        if (saving) return
+        if (saving) { capturedTemp?.let { GalleryImport.deleteOrphaned(it) }; return }
         saving = true
         scope.launch(Dispatchers.Main) {
             try {
@@ -487,7 +489,11 @@ fun AppShell(
             } catch (e: Exception) {
                 Log.w("AppShell", "adding photos failed", e)
                 status = strings.t("shell.photos.import_failed")
-            } finally { saving = false }
+            } finally {
+                // The camera file is only the source: the claimed copy is the one kept, on success and on refusal.
+                capturedTemp?.let { withContext(Dispatchers.IO) { GalleryImport.deleteOrphaned(it) } }
+                saving = false
+            }
         }
     }
     fun removePhoto(photoId: String) {
@@ -659,7 +665,10 @@ fun AppShell(
     ) { innerPadding ->
     Box(Modifier.padding(innerPadding)) {
     when (page) {
-        "camera" -> CaptureScreen(onCaptured = { file -> val hint = pendingCategory; pendingCategory = null; startReview(file, categoryHint = hint) }, onCancel = { pendingCategory = null; page = "home" })
+        "camera" -> CaptureScreen(onCaptured = { file ->
+            if (appendCamera) { appendCamera = false; page = "review"; addPhotos(listOf(Uri.fromFile(file)), capturedTemp = file) }
+            else { val hint = pendingCategory; pendingCategory = null; startReview(file, categoryHint = hint) }
+        }, onCancel = { pendingCategory = null; page = if (appendCamera && draft != null) "review" else "home"; appendCamera = false })
         "reports" -> {
             // Sent reports show the identifier saved with the submission (case number, else WebCaseIdInCRM).
             var sent by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -791,7 +800,7 @@ fun AppShell(
                 photoStrip = draft?.let { shownDraft -> {
                     PhotoStrip(shownDraft, saving, onAdd = {
                         pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }, onRemove = ::removePhoto)
+                    }, onRemove = ::removePhoto, onCamera = { requestCamera { appendCamera = true; page = "camera" } })
                 } })
         }
         "settings" -> SettingsScreen(profile, deleteSavedPassport = { cleared ->
