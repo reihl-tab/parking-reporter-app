@@ -458,12 +458,12 @@ fun AppShell(
                         delete = { GalleryImport.deleteOrphaned(it) })
                 }
                 when (prepared) {
-                    is MultiPhotoImport.Prepared.Refused -> status = strings.t(when (prepared.reason) {
-                        MultiPhotoImport.Reason.NO_CAPACITY -> "shell.photos.limit_reached"
+                    is MultiPhotoImport.Prepared.Refused -> status = when (prepared.reason) {
+                        MultiPhotoImport.Reason.NO_CAPACITY -> strings.t("shell.photos.limit_reached")
                         MultiPhotoImport.Reason.ALREADY_IN_REPORT, MultiPhotoImport.Reason.DUPLICATE_IN_SELECTION,
-                        MultiPhotoImport.Reason.OWNED_BY_OTHER_REPORT -> "shell.photos.duplicate"
-                        else -> "shell.photos.import_failed"
-                    })
+                        MultiPhotoImport.Reason.OWNED_BY_OTHER_REPORT -> strings.t("shell.photos.duplicate")
+                        else -> strings.t("shell.photos.import_failed")
+                    }
                     is MultiPhotoImport.Prepared.Ready -> {
                         try {
                             val updated = current.addPhotos(prepared.photos)
@@ -476,7 +476,7 @@ fun AppShell(
                                     io.github.reihlinstinct.reporter.ledger.DraftCodec.encode(updated), null)
                             }
                             revision = startRevision + 1; draft = updated
-                            status = strings.t(if (prepared.trimmedBy > 0) "shell.photos.limit_reached" else "shell.photos.added")
+                            status = if (prepared.trimmedBy > 0) strings.t("shell.photos.limit_reached") else strings.t("shell.photos.added")
                             reload()
                         } catch (e: Exception) {
                             withContext(Dispatchers.IO) { prepared.discard { GalleryImport.deleteOrphaned(it) } }
