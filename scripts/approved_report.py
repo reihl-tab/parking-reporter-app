@@ -14,9 +14,25 @@ MAX_PACKAGE = 64 * 1024 * 1024
 MAX_JSON = 65536
 MAX_ORIGINAL = 25 * 1024 * 1024
 MAX_OUTGOING = 1100000
+JPEG_MAGIC = b'\xff\xd8'
+PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
+# Raw originals are hashed and archived byte-for-byte, never decoded or converted, so the claim
+# identity stays the user's untouched file. Only these signatures, named by matching extension.
+ORIGINAL_FORMATS = {'jpg': JPEG_MAGIC, 'png': PNG_MAGIC}
 HASH = re.compile(r'[0-9a-f]{64}')
 BASE_FIELDS = {'reportId', 'text', 'subjectCode', 'streetCode', 'streetName',
                'houseNumber', 'locationDescription', 'coordinateX', 'coordinateY', 'photos'}
+
+
+def original_path_ok(path, index):
+    for extension in ORIGINAL_FORMATS:
+        if path == f'originals/photo-{index}.{extension}':
+            return True
+    return False
+
+
+def original_signature_ok(path, data):
+    return data.startswith(ORIGINAL_FORMATS.get(path.rsplit('.', 1)[-1], b'\x00impossible'))
 
 
 def canonical(value):
@@ -89,7 +105,7 @@ def validate_package(path, pin):
         outgoing = {}
         for i, (original, photo) in enumerate(zip(originals, report['photos']), 1):
             need(isinstance(original, dict) and set(original) == {'path', 'sha256'} and
-                 original['path'] == f'originals/photo-{i}.jpg' and
+                 original_path_ok(original['path'], i) and
                  isinstance(original['sha256'], str) and HASH.fullmatch(original['sha256']) is not None,
                  'original identity invalid')
             need(original['sha256'] not in original_hashes, 'duplicate original photo')
@@ -98,7 +114,9 @@ def validate_package(path, pin):
                 name = identity['path']; expected.add(name)
                 need(name in indexes and indexes[name].file_size <= limit, 'approved image missing or too large')
                 data = archive.read(name)
-                need(data.startswith(b'\xff\xd8') and hashlib.sha256(data).hexdigest() == identity['sha256'],
+                signature = (original_signature_ok(name, data) if identity is original
+                             else data.startswith(JPEG_MAGIC))
+                need(signature and hashlib.sha256(data).hexdigest() == identity['sha256'],
                      'approved image bytes mismatch')
                 if identity is photo:
                     outgoing[name] = data
@@ -120,7 +138,7 @@ def execute(manifest, claim_factory, api, guard, run_id):
     need(isinstance(originals, list) and len(originals) == len(report['photos']), 'original/photo pairing invalid')
     for index, original in enumerate(originals, 1):
         need(isinstance(original, dict) and set(original) == {'path', 'sha256'} and
-             original['path'] == f'originals/photo-{index}.jpg' and isinstance(original['sha256'], str) and
+             original_path_ok(original['path'], index) and isinstance(original['sha256'], str) and
              HASH.fullmatch(original['sha256']) is not None, 'original identity invalid')
     need(len({o['sha256'] for o in originals}) == len(originals), 'duplicate original photo')
     frozen = canonical(manifest)
