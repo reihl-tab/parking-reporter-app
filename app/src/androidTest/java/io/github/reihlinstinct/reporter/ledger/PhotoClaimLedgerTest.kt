@@ -59,6 +59,18 @@ class PhotoClaimLedgerTest {
         assertEquals(1, results.count { it })
         assertEquals(1, dao.allClaims().size)
     }
+    @Test fun localLimitOfFivePhotosIncludingPrimaryHoldsAcrossRacingImports() = runBlocking {
+        dao.reserveChecked(report("r1", 'a'))
+        val letters = "bcdef1"
+        val results = letters.mapIndexed { i, c ->
+            async(Dispatchers.IO) { runCatching { dao.addPhotos("r1", 0, listOf(claim("r1", c, i + 1)), "{}", null) }.isSuccess }
+        }.awaitAll()
+        assertEquals(1, results.count { it }) // revision check lets exactly one writer win
+        dao.addPhotos("r1", 1, listOf(claim("r1", 'h'), claim("r1", 'i', 2), claim("r1", 'j', 3)), "{}", null)
+        assertEquals(4, 1 + dao.claimsFor("r1").size)
+        assertThrows(Exception::class.java) { runBlocking { dao.addPhotos("r1", 2, listOf(claim("r1", 'k'), claim("r1", 'l', 2)), "{}", null) } }
+        assertEquals(4, 1 + dao.claimsFor("r1").size)
+    }
     @Test fun removeReleasesOwnershipAndAllowsReuse() = runBlocking {
         dao.reserveChecked(report("r1", 'a')); dao.addPhotos("r1", 0, listOf(claim("r1", 'b')), "{}", null)
         dao.removePhoto("r1", 1, h('b'), "{}", null)

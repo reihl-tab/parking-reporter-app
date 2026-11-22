@@ -69,6 +69,8 @@ abstract class ReportDao {
     @Transaction
     open suspend fun addPhotos(id: String, expectedRevision: Long, added: List<PhotoClaim>, json: String, digest: String?) {
         require(added.isNotEmpty() && added.all { it.stableId == id })
+        // Local limit, counted inside the transaction so racing imports cannot exceed it together.
+        check(1 + claimsFor(id).size + added.size <= io.github.reihlinstinct.reporter.core.DraftPhotoSet.MAX_PHOTOS) { "photo limit reached" }
         for (photo in added) {
             check(findPhoto(photo.originalSha256) == null) { "photo already belongs to a report" }
             claim(photo)

@@ -54,4 +54,14 @@ class ReviewDraftPhotosTest {
         for (p in listOf("../x.jpg", "/abs.jpg", "originals/../x", "originals/", "other/x.jpg"))
             assertThrows(IllegalArgumentException::class.java) { ExtraPhoto(ev("p", 'b'), p) }
     }
+
+    @Test fun localLimitIsFiveTotalIncludingPrimary() {
+        val four = base.addPhotos(listOf(extra("p2", 'b'), extra("p3", 'c'), extra("p4", 'd'), extra("p5", 'e')))
+        assertEquals(5, four.photoCount)
+        assertThrows(IllegalArgumentException::class.java) { four.addPhotos(listOf(extra("p6", 'f'))) }
+        assertThrows(IllegalArgumentException::class.java) {
+            base.addPhotos(listOf("b", "c", "d", "e", "f").mapIndexed { i, c -> extra("q$i", c[0]) }) }
+        assertEquals(4, four.removePhoto("p5").photoCount)
+        assertEquals(5, four.removePhoto("p5").addPhotos(listOf(extra("p9", '1'))).photoCount)
+    }
 }

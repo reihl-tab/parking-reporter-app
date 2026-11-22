@@ -19,6 +19,7 @@ class DraftPhotoSet private constructor(
     init {
         require(reportId.isNotBlank())
         require(entries.isNotEmpty())
+        require(entries.size <= MAX_PHOTOS) { "at most $MAX_PHOTOS photos per report" }
         require(entries.map { it.stableId }.distinct().size == entries.size)
         require(entries.map { it.originalSha256 }.distinct().size == entries.size)
     }
@@ -61,6 +62,11 @@ class DraftPhotoSet private constructor(
     override fun toString(): String = "DraftPhotoSet(redacted, count=$size)"
 
     companion object {
+        /**
+         * LOCAL limit chosen by the user (2026-11-22) to avoid loading the municipal system: five photos in total
+         * per report, the primary photo included. It is not a verified municipal maximum.
+         */
+        const val MAX_PHOTOS = 5
         private val HASH = Regex("[a-f0-9]{64}")
         fun start(photo: Evidence): DraftPhotoSet = DraftPhotoSet(photo.stableId, listOf(photo))
         fun restore(reportId: String, photos: List<Evidence>): DraftPhotoSet = DraftPhotoSet(reportId, photos)
