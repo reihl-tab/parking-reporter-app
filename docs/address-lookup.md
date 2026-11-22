@@ -217,3 +217,7 @@ The loader recognizes one recorded alternate street name, rather than guessing m
 https://apps.land.gov.il/IturTabotData/takanonim/jerus/1053253.pdf
 
 The alias is applied only when the canonical official name identifies exactly one street code. It cannot overwrite a conflicting official name or an existing ambiguous alias. Existing point-distance and multiple-location checks remain unchanged. The pinned bundled data and immutable regional version files are not edited. Tests use synthetic house numbers and points. This change does not authorize or activate a municipal submission.
+
+The regional index predates this name binding: its existing point rows are present, but their regions omit the canonical code. A supplement for this exact pinned index selects both existing regions for the selected canonical street. All original index and shard bytes remain unchanged, and each downloaded shard still needs its pinned hash. Different index bytes cannot use the supplement. The coverage regression scans every pinned shard to prove the two selected regions include all matching point rows.
+
+This qualifies canonical full-street selection through `AddressShardIndex.loadForStreets`, used by the normal exact-address UI lookup. It does not add the abbreviation as a manual input alias to the regional index. Direct abbreviated manual entry can still be refused before the loader; select the canonical street. There is no fuzzy regional expansion or claim that every input path is fixed.
