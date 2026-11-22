@@ -82,6 +82,15 @@ class CameraAppendE2eTest {
                 AppTheme { AppShell(authenticate = { _, _, action -> action() }, requestCamera = { it() },
                     readSettings = { settings }, saveSettings = {}, entry = signal) }
             }
+            // The retained primary fixture has EXIF GPS. Follow the real import-consent
+            // path before waiting for Review; otherwise pendingImport deliberately holds it.
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithText("נמצא מיקום בתמונה").fetchSemanticsNodes().isNotEmpty() ||
+                    compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty()
+            }
+            if (compose.onAllNodesWithText("נמצא מיקום בתמונה").fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithText("ללא מיקום").performClick()
+            }
             compose.waitUntil(30_000) { compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("צלם תמונה נוספת").performScrollTo().performClick()
             // Either the real camera preview becomes ready (shutter enabled) or the emulator has no camera.
