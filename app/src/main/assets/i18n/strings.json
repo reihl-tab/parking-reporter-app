@@ -2893,6 +2893,22 @@
       "am": "ቅድመ ዕይታ አይገኝም",
       "fr": "aperçu indisponible"
     },
+    "photos.previews_ready": {
+      "he": "תצוגה מקדימה זמינה לכל התמונות",
+      "en": "Outgoing previews are ready for all photos",
+      "ar": "المعاينات جاهزة لجميع الصور",
+      "ru": "Предпросмотр готов для всех фото",
+      "am": "ለሁሉም ፎቶዎች ቅድመ ዕይታ ዝግጁ ነው",
+      "fr": "Les aperçus sont prêts pour toutes les photos"
+    },
+    "photos.previews_pending": {
+      "he": "תצוגה מקדימה עדיין לא זמינה לכל התמונות",
+      "en": "Outgoing previews are not ready for every photo yet",
+      "ar": "المعاينات ليست جاهزة لكل الصور بعد",
+      "ru": "Предпросмотр готов не для всех фото",
+      "am": "ቅድመ ዕይታ ለሁሉም ፎቶዎች ገና አልተዘጋጀም",
+      "fr": "Les aperçus ne sont pas encore prêts pour toutes les photos"
+    },
     "photos.send_note": {
       "he": "שליחת פנייה עם כמה תמונות עדיין לא פעילה, לא נשלח דבר",
       "en": "Sending a report with several photos is not enabled yet; nothing was sent",

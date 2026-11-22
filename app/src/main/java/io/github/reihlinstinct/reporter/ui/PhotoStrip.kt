@@ -16,7 +16,7 @@ import io.github.reihlinstinct.reporter.i18n.LocalStrings
  * The 5-photo limit is a local one. The primary photo cannot be removed here.
  */
 @Composable
-fun PhotoStrip(draft: ReviewDraft, busy: Boolean, previews: Map<String, ImageBitmap?>, onAdd: () -> Unit, onRemove: (String) -> Unit, onCamera: () -> Unit) {
+fun PhotoStrip(draft: ReviewDraft, busy: Boolean, previews: Map<String, ImageBitmap?>, allPreviewsReady: Boolean, onAdd: () -> Unit, onRemove: (String) -> Unit, onCamera: () -> Unit) {
     val s = LocalStrings.current
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(s.t("photos.count_label") + " " + draft.photoCount + "/" + DraftPhotoSet.MAX_PHOTOS, style = MaterialTheme.typography.titleMedium)
@@ -34,6 +34,7 @@ fun PhotoStrip(draft: ReviewDraft, busy: Boolean, previews: Map<String, ImageBit
         OutlinedButton(enabled = !busy && draft.photoCount < DraftPhotoSet.MAX_PHOTOS, onClick = onCamera, modifier = Modifier.fillMaxWidth()) {
             Text(s.t("photos.add_camera"))
         }
+        if (draft.extraPhotos.isNotEmpty()) Text(s.t(if (allPreviewsReady) "photos.previews_ready" else "photos.previews_pending"), style = MaterialTheme.typography.bodySmall)
         if (draft.extraPhotos.isNotEmpty()) Text(s.t("photos.send_note"), style = MaterialTheme.typography.bodySmall)
     }
 }

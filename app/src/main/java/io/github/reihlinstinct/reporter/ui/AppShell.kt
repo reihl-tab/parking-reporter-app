@@ -713,18 +713,26 @@ fun AppShell(
             // The outgoing derivative of EVERY added photo, made by the same OutgoingEvidence as the primary preview.
             // A photo whose derivative fails stays listed as unavailable (null); it is never dropped.
             val shownExtras = value.extraPhotos
-            val extraPreviews by produceState<Map<String, androidx.compose.ui.graphics.ImageBitmap?>>(emptyMap(), shownExtras.map { it.evidence.stableId }) {
+            val extraPreviews by produceState<Map<String, Pair<androidx.compose.ui.graphics.ImageBitmap, String>?>>(emptyMap(), shownExtras.map { it.evidence.stableId }) {
                 this.value = withContext(Dispatchers.IO) {
                     shownExtras.associate { photo ->
                         photo.evidence.stableId to try {
                             val out = io.github.reihlinstinct.reporter.evidence.OutgoingEvidence.prepare(File(context.noBackupFilesDir, photo.relativePath))
                             if (out.originalHash != photo.evidence.originalSha256) null
-                            else BitmapFactory.decodeByteArray(out.jpeg, 0, out.jpeg.size)?.asImageBitmap()
+                            else BitmapFactory.decodeByteArray(out.jpeg, 0, out.jpeg.size)?.asImageBitmap()?.let { it to out.hash }
                         } catch (_: Exception) { null }
                     }
                 }
             }
             val outgoing = preview?.first
+            // The reviewed outgoing set exists only when the primary and EVERY added photo have an outgoing image;
+            // otherwise the strip says so. This is a display state: it does not enable or authorize Send.
+            val reviewedSet = outgoing?.let { primary ->
+                if (shownExtras.any { extraPreviews[it.evidence.stableId] == null }) null
+                else io.github.reihlinstinct.reporter.core.ReviewedPhotoSet.of(value,
+                    listOf(io.github.reihlinstinct.reporter.core.ReviewedPhoto(primary.originalHash, primary.hash)) +
+                        shownExtras.map { io.github.reihlinstinct.reporter.core.ReviewedPhoto(it.evidence.originalSha256, extraPreviews.getValue(it.evidence.stableId)!!.second) })
+            }
             val image = preview?.second
             // Live submit is always visible (owner 19:49: no master toggle
             // and no settings pre-read; the per-submit device unlock is the
@@ -812,7 +820,7 @@ fun AppShell(
                 topicSelected = { topicRepository.selected(it) }, recentTopics = topicRepository.recentCodes(), topicAliases = topicAliases, plateEnables = topicRepository.plateEnables(), registryLookup = registryLookup,
                 sidewalkScorer = { bitmap -> withContext(Dispatchers.Default) { io.github.reihlinstinct.reporter.recognition.SidewalkSuggestion.score(context, bitmap) } },
                 photoStrip = draft?.let { shownDraft -> {
-                    PhotoStrip(shownDraft, saving, extraPreviews, onAdd = {
+                    PhotoStrip(shownDraft, saving, extraPreviews.mapValues { it.value?.first }, reviewedSet != null, onAdd = {
                         pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }, onRemove = ::removePhoto, onCamera = { requestCamera { appendCamera = true; page = "camera" } })
                 } })
