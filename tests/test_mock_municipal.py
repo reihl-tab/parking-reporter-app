@@ -88,7 +88,9 @@ class MockMunicipalTest(unittest.TestCase):
 
     def test_bad_success_is_a_string(self):
         self.ctl("scenario", {"mode": "bad_success"})
-        self.assertEqual(json.loads(self.post("Login", {})[1])["Success"], "true")
+        body = json.loads(self.post("Login", {})[1])
+        self.assertEqual(body["Success"], "true")
+        self.assertTrue(body["Token"])
 
     def test_duplicate_assumed(self):
         self.ctl("scenario", {"mode": "duplicate"})
@@ -190,6 +192,7 @@ class MockMunicipalTest(unittest.TestCase):
             self.ctl("scenario", {"mode": mode, "endpoint": "GetContactCases", "count": 1})
             data = json.loads(self.get(endpoint)[1])
             self.assertEqual(data.get("is_success"), expected)
+            self.assertEqual(data["incidents"], [])
             self.assertNotIn("Success", data)
             self.assertIs(json.loads(self.get(endpoint)[1])["is_success"], True)
 

@@ -177,10 +177,14 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(delay)
         if mode == "bad_json":
             return self._send(200, raw=b"<html>not json</html>")
+        # Keep the remaining fields valid when changing only a success flag.
+        # Otherwise a permissive flag parser could fail on a missing token/list
+        # and the integration test would falsely credit the strictness guard.
+        flag_fields = {"incidents": []} if cases else ({"Token": "mock-token"} if endpoint == "Login" else {})
         if mode == "bad_success":
-            return self._send(200, {success_key: "true"})
+            return self._send(200, {**flag_fields, success_key: "true"})
         if mode == "missing_success":
-            return self._send(200, {"Token": "mock-token", "incidents": []})
+            return self._send(200, flag_fields)
         if mode == "non_object":
             return self._send(200, None)
         if mode == "missing_token":
@@ -197,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
         if mode == "bad_case_item":
             return self._send(200, {"is_success": True, "incidents": [None]})
         if mode == "failure":
-            return self._send(200, {success_key: False, "Message": "mock failure"})
+            return self._send(200, {**flag_fields, success_key: False, "Message": "mock failure"})
         if mode == "redirect":
             return self._send(302, raw=b"", headers={"Location": "http://127.0.0.1:1/never"})
         if mode == "drop":
