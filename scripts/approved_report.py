@@ -35,6 +35,11 @@ def validate_report(report):
     need(report['streetCode'] == '' or re.fullmatch(r'[0-9]{1,12}', report['streetCode']) is not None,
          'street number invalid')
     need(0 < len(report['locationDescription'].strip()) <= 1000, 'approved location description required')
+    need((report['streetCode'] == '') == (report['streetName'] == ''), 'street code and name must pair')
+    need(report['houseNumber'] == '' or (len(report['houseNumber']) <= 16 and
+         re.fullmatch(r'[0-9]+[\w /\-]*', report['houseNumber']) is not None), 'house number invalid')
+    for key in ('text', 'locationDescription'):
+        need('\ufffd' not in report[key], 'approved text damaged')
     for key, lower, upper in [('coordinateX', 200000, 240000), ('coordinateY', 610000, 650000)]:
         need(type(report[key]) is int and lower <= report[key] <= upper, 'approved coordinates invalid')
     if 'plate' in report:
@@ -128,12 +133,21 @@ def execute(manifest, claim_factory, api, guard, run_id):
     record = dict(schemaVersion=1, manifest=manifest, runId=run_id, state='reserved',
                   noReplay=True, photos=[dict(sha256=p['sha256'], state='pending') for p in report['photos']])
 
-    def save():
-        need(canonical(manifest) == frozen, 'approved input changed')
-        for claim in claims:
-            claim.save(copy.deepcopy(record))
+    primary = claims[0]
 
-    save()  # All create-only original reservations must acknowledge before any municipal write.
+    def save():
+        # Progress lives in ONE primary claim (the leading original): linear writes, not N per step.
+        need(canonical(manifest) == frozen, 'approved input changed')
+        primary.save(copy.deepcopy(record))
+
+    # Create-only reservation of EVERY original must acknowledge before any municipal write.
+    # The primary goes first, so a refused primary leaves no orphan. Secondaries are pointers only.
+    save()
+    pointer = dict(schemaVersion=1, state='reserved', runId=run_id, noReplay=True,
+                   primaryOriginalSha256=originals[0]['sha256'],
+                   note='progress and receipt are recorded in the primary claim')
+    for claim in claims[1:]:
+        claim.save(copy.deepcopy(pointer))
     record['state'] = 'creating'; save(); guard()
     case = api.create(copy.deepcopy(report))
     need(attachable_receipt(case), 'municipal create receipt uncertain')
@@ -147,4 +161,14 @@ def execute(manifest, claim_factory, api, guard, run_id):
         record['photos'][index]['state'] = 'attached'; save()
     record.update(state='complete', photosAttached=True)
     save()
+    # Finalize the secondaries once. The case is already complete and the primary holds the truth,
+    # so a failure here is reported in the result and never retried or hidden.
+    failed = []
+    for index, claim in enumerate(claims[1:], 1):
+        try:
+            claim.save(copy.deepcopy(record))
+        except BaseException:
+            failed.append(index)
+    if failed:
+        record['secondaryFinalizationFailed'] = failed
     return copy.deepcopy(record)

@@ -63,7 +63,7 @@ class Ports:
     def attach(self, case, report, photo):
         self.attachments += 1
         self.events.append(('attach', photo['path']))
-        latest = [rows[-1] for rows in self.saved.values()]
+        latest = [rows[-1] for rows in list(self.saved.values())[:1]]
         assert all(r['state'] == 'attaching' and r['case'] == case for r in latest)
         index = self.attachments - 1
         assert all(r['photos'][index]['state'] == 'attaching' for r in latest)
@@ -124,26 +124,36 @@ class ApprovedReportTests(unittest.TestCase):
         manifest,_,_=fixture();ports=Ports()
         result=a.execute(manifest,ports.claim,ports,ports.guard,'synthetic-run')
         create=next(i for i,e in enumerate(ports.events)if e[0]=='create')
-        self.assertEqual([e[2]for e in ports.events[:create]if e[0]=='save'],['reserved','reserved','creating','creating'])
+        self.assertEqual([e[2]for e in ports.events[:create]if e[0]=='save'],['reserved','reserved','creating'])
         self.assertTrue(result['photosAttached'])
         self.assertTrue(all(p['state']=='attached'for p in result['photos']))
         self.assertEqual(len([e for e in ports.events if e[0]=='create']),1)
         self.assertEqual(len(ports.saved),2)
         self.assertTrue(all(r[-1]['state']=='complete'for r in ports.saved.values()))
 
+    def test_write_count_is_linear_in_photo_count(self):
+        counts=[]
+        for n in [1,2,5,10,20]:
+            manifest,_,_=fixture(n);ports=Ports()
+            a.execute(manifest,ports.claim,ports,ports.guard,'synthetic-run')
+            counts.append(ports.saves)
+            self.assertLessEqual(ports.saves,4*n+3)
+        self.assertEqual(counts[0],6)
+
     def test_create_uncertainty_never_attaches_or_repeats_create(self):
         manifest,_,_=fixture();ports=Ports(fail_create=True)
         with self.assertRaises(ValueError):a.execute(manifest,ports.claim,ports,ports.guard,'synthetic-run')
         self.assertEqual(ports.attachments,0)
         self.assertEqual(len([e for e in ports.events if e[0]=='create']),1)
-        self.assertTrue(all(rows[-1]['state']=='creating'for rows in ports.saved.values()))
+        self.assertEqual(list(ports.saved.values())[0][-1]['state'],'creating')
+        self.assertTrue(all(rows[-1]['state']=='reserved'for rows in list(ports.saved.values())[1:]))
 
     def test_each_partial_attachment_preserves_receipt_and_its_inflight_marker(self):
         for failed in [1,2]:
             manifest,_,_=fixture();ports=Ports(fail_attach=failed)
             with self.assertRaises(ValueError):a.execute(manifest,ports.claim,ports,ports.guard,'synthetic-run')
             self.assertEqual(ports.attachments,failed)
-            for rows in ports.saved.values():
+            for rows in list(ports.saved.values())[:1]:
                 self.assertEqual(rows[-1]['state'],'attaching')
                 self.assertTrue(rows[-1]['municipalCreateAccepted'])
                 self.assertEqual(rows[-1]['photos'][failed-1]['state'],'attaching')
@@ -152,14 +162,21 @@ class ApprovedReportTests(unittest.TestCase):
 
     def test_persistence_failure_stops_at_every_ack_boundary(self):
         manifest,_,_=fixture();success=Ports();a.execute(manifest,success.claim,success,success.guard,'synthetic-run')
-        for failed in range(1,success.saves+1):
+        for failed in range(1,success.saves):  # last save is secondary finalization, reported not raised
             ports=Ports(fail_save=failed)
             with self.assertRaises(ValueError):a.execute(manifest,ports.claim,ports,ports.guard,'synthetic-run')
             self.assertEqual(ports.saves,failed)
             self.assertLessEqual(len([e for e in ports.events if e[0]=='create']),1)
             attached=[e[1]for e in ports.events if e[0]=='attach']
             self.assertEqual(len(attached),len(set(attached)))
-            if failed<=4:self.assertFalse(any(e[0]in['create','attach']for e in ports.events))
+            if failed<=3:self.assertFalse(any(e[0]in['create','attach']for e in ports.events))
+
+    def test_secondary_finalization_failure_is_reported_after_complete_primary(self):
+        manifest,_,_=fixture();success=Ports();a.execute(manifest,success.claim,success,success.guard,'synthetic-run')
+        ports=Ports(fail_save=success.saves)
+        result=a.execute(manifest,ports.claim,ports,ports.guard,'synthetic-run')
+        self.assertEqual(result['secondaryFinalizationFailed'],[1])
+        self.assertEqual(list(ports.saved.values())[0][-1]['state'],'complete')
 
     def test_source_or_route_guard_failure_never_continues_effects(self):
         manifest,_,_=fixture()
