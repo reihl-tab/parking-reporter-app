@@ -12,7 +12,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.rule.GrantPermissionRule
 import io.github.reihlinstinct.reporter.ledger.ReportDatabase
 import io.github.reihlinstinct.reporter.ui.AppShell
 import io.github.reihlinstinct.reporter.ui.theme.AppTheme
@@ -23,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -35,7 +35,14 @@ import org.junit.Test
  */
 class CameraAppendE2eTest {
     @get:Rule val compose = createComposeRule()
-    @get:Rule val camera: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.CAMERA)
+
+    // Grant CAMERA via the platform UiAutomation shell (no androidx.test:rules dependency).
+    // createComposeRule() launches no activity by itself, so granting in @Before precedes capture.
+    @Before fun grantCameraPermission() {
+        val pkg = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("pm grant $pkg ${Manifest.permission.CAMERA}").close()
+    }
 
     private val sharedUri = Uri.parse("content://il.sidewalks.reporter.testshare/with-metadata.jpg")
 
