@@ -11,6 +11,7 @@ import io.github.reihlinstinct.reporter.i18n.AppCatalog
 import io.github.reihlinstinct.reporter.i18n.ProvideStrings
 import io.github.reihlinstinct.reporter.i18n.Strings
 import io.github.reihlinstinct.reporter.ui.ReviewScreen
+import io.github.reihlinstinct.reporter.ledger.DraftCodec
 import io.github.reihlinstinct.reporter.ui.theme.AppTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -79,6 +80,89 @@ class TemplateReviewNoticeTest {
             assertTrue(saved!!.exactHebrewText.contains("מדרכה"))
         }
     }
+    @Test fun freshEmptyReportPickerCreatesSidewalkRequestWithoutInventingFacts() {
+        val topics = syntheticCityTopics()
+        val sidewalk = topics.topics.single { it.code == "1145" }
+        var saved: ReviewDraft? = null
+        show { ReviewScreen(draft().copy(plate = "", address = "", subject = ""), null,
+            { saved = it }, {}, topicSnapshot = topics, topicsAvailable = true) }
+        compose.onNodeWithText(labels.t("topics.choose")).performScrollTo().performClick()
+        compose.onNodeWithTag("picker-search-input").performTextInput("1145")
+        compose.onNodeWithText(sidewalk.name).performClick()
+        compose.onNodeWithTag("template-needs-review").assertDoesNotExist()
+        screenshot("template-fresh-empty-synthetic.png")
+        compose.onNodeWithText(labels.t("review.save_draft")).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals("municipal:1145", saved!!.subject)
+            assertEquals("", saved!!.plate)
+            assertEquals("", saved!!.address)
+            assertTrue(saved!!.exactHebrewText.contains("אבקש לשלוח פקח"))
+            assertFalse(saved!!.exactHebrewText.contains("1234567"))
+            assertFalse(saved!!.exactHebrewText.contains("{"))
+        }
+    }
+
+    @Test fun actualManualEditSurvivesPickerChangeToSidewalk() {
+        val topics = syntheticCityTopics()
+        val curb = topics.topics.single { it.code == "1144" }
+        val sidewalk = topics.topics.single { it.code == "1145" }
+        val manual = "תיאור ידני סינתטי שאסור להחליף"
+        var saved: ReviewDraft? = null
+        show { ReviewScreen(draft().copy(subject = "municipal:1144"), null,
+            { saved = it }, {}, topicSnapshot = topics, topicsAvailable = true) }
+        compose.onNodeWithText(labels.t("review.edit.start"), useUnmergedTree = true)
+            .performScrollTo().performClick()
+        compose.onNodeWithText(labels.t("review.edit.text_field")).performScrollTo()
+            .performTextReplacement(manual)
+        compose.onNodeWithText(curb.name).performScrollTo().performClick()
+        compose.onNodeWithTag("picker-search-input").performTextInput("1145")
+        compose.onNodeWithText(sidewalk.name).performClick()
+        screenshot("template-manual-category-change-synthetic.png")
+        compose.onNodeWithText(labels.t("review.save_draft")).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals("municipal:1145", saved!!.subject)
+            assertEquals(manual, saved!!.exactHebrewText)
+        }
+    }
+
+    @Test fun savedSidewalkDraftReopensAndAnotherPickerSelectionRegeneratesUntouchedText() {
+        val topics = syntheticCityTopics()
+        val sidewalk = topics.topics.single { it.code == "1145" }
+        val curb = topics.topics.single { it.code == "1144" }
+        var current by mutableStateOf(draft())
+        var visible by mutableStateOf(true)
+        var generation by mutableStateOf(0)
+        var encoded: String? = null
+        show {
+            if (visible) key(generation) {
+                ReviewScreen(current, null, { encoded = DraftCodec.encode(it); visible = false }, {},
+                    topicSnapshot = topics, topicsAvailable = true)
+            }
+        }
+        compose.onNodeWithText(labels.t("review.save_draft")).performScrollTo().performClick()
+        var firstText = ""
+        compose.runOnIdle {
+            val saved = DraftCodec.decode(requireNotNull(encoded))
+            assertTrue(saved.exactHebrewText.contains("מדרכה"))
+            firstText = saved.exactHebrewText
+            current = saved
+            generation += 1
+            visible = true
+        }
+        compose.onNodeWithText(firstText).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(sidewalk.name).performScrollTo().performClick()
+        compose.onNodeWithTag("picker-search-input").performTextInput("1144")
+        compose.onNodeWithText(curb.name).performClick()
+        screenshot("template-reopen-category-change-synthetic.png")
+        compose.onNodeWithText(labels.t("review.save_draft")).performScrollTo().performClick()
+        compose.runOnIdle {
+            val saved = DraftCodec.decode(requireNotNull(encoded))
+            assertEquals("municipal:1144", saved.subject)
+            assertTrue(saved.exactHebrewText.contains("אדום-לבן"))
+            assertFalse(saved.exactHebrewText.contains("מדרכה"))
+        }
+    }
+
     @Test fun sourceRefreshClearsWarningWithoutOverwritingAnActualUserEdit() {
         var topics by mutableStateOf(renamed())
         var saved: ReviewDraft? = null
