@@ -34,6 +34,7 @@ jobs:
     if: >-
       github.event.repository.private == false &&
       github.event_name != 'pull_request' &&
+      contains(fromJSON('["workflow_dispatch","schedule","workflow_run"]'), github.event_name) &&
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.conclusion == 'success' &&
