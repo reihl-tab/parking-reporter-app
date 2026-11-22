@@ -100,11 +100,36 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(d.reason(ValueError('private /tmp/path secret=1')), 'reason=UNEXPECTED_ValueError')
         self.assertEqual(d.reason(InvalidBatch('contains /private path or digits 123')), 'reason=UNEXPECTED_InvalidBatch')
 
-    def test_default_without_env_never_waits_in_later_guards(self):
+    def test_zero_wait_never_sleeps_and_malformed_env_disables_wait(self):
         with self.assertRaises(d.SourcePending): self.run_guard([self.pending()], 0)
         self.assertEqual(d.wait_from_env({}, 90), 90)
         self.assertEqual(d.wait_from_env({'SOURCE_PENDING_WAIT_SECONDS': '0'}, 90), 0)
-        self.assertEqual(d.wait_from_env({'SOURCE_PENDING_WAIT_SECONDS': 'abc'}, 90), 90)
+        # Malformed explicit values disable the wait instead of silently waiting the default.
+        for bad in ('abc', '-1', '1000', ' 0'):
+            self.assertEqual(d.wait_from_env({'SOURCE_PENDING_WAIT_SECONDS': bad}, 90), 0)
+
+    def test_wait_cap_leaves_room_inside_the_five_minute_job_timeout(self):
+        self.assertEqual(d.MAX_WAIT_SECONDS, 180)
+        clock = iter([0, 5, 10, 15, 20, 1000])
+        with self.assertRaises(d.SourcePending):
+            d.guard_with_wait(lambda: (_ for _ in ()).throw(d.SourcePending('x')), 600, self.sleeps.append,
+                              lambda: next(clock), interval=10)
+        self.assertLessEqual(sum(self.sleeps), d.MAX_WAIT_SECONDS)
+
+    def test_worker_main_source_only_prints_exact_lines(self):
+        import io, sys, contextlib
+        cases = [(None, 0, 'APPROVED_BATCH_SOURCE_VERIFIED\n'),
+                 (d.SourceRefusal('m', 'CHECKS_FAILED', 'failed=1 pending=0 names=build'), 1,
+                  'APPROVED_BATCH_SOURCE_REFUSED reason=CHECKS_FAILED failed=1 pending=0 names=build\n')]
+        for side, code, line in cases:
+            with patch.object(w, 'source_guard') as guard, \
+                    patch.object(sys, 'argv', ['approved_batch_worker.py', '--source-only']):
+                if side is not None:
+                    guard.side_effect = side
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(w.main(), code)
+                self.assertEqual(out.getvalue(), line)
 
 
 if __name__ == '__main__': unittest.main()

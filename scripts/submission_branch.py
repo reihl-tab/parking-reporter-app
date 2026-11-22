@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 import urllib.request
 from datetime import datetime, timezone
 
@@ -73,7 +74,6 @@ def pin_inputs(env, now=None):
 
 def source_guard(env, read=github_read, wait=0, sleep=None):
     """`wait` bounds a re-read of the whole guard while ONLY unfinished checks remain; 0 never waits."""
-    import time
     return diagnostics.guard_with_wait(lambda: _source_guard_once(env, read), wait,
                                        sleep or time.sleep)
 

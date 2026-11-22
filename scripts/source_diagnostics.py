@@ -13,7 +13,9 @@ import time
 from live_batch_input import InvalidBatch
 
 GOOD = {'success', 'skipped'}
-MAX_WAIT_SECONDS = 300
+# Below the 5-minute timeout-minutes of the submission-source/batch-source jobs, so a bounded
+# wait still leaves room for the reads and the clean CHECKS_PENDING line before Actions kills the job.
+MAX_WAIT_SECONDS = 180
 NAME = re.compile(r'[A-Za-z0-9 ()_.:/#-]{1,60}\Z')
 TOKEN = re.compile(r'[A-Za-z][A-Za-z0-9 ,.\'-]{0,79}\Z')
 
@@ -80,4 +82,8 @@ def guard_with_wait(guard_once, wait_seconds, sleep=time.sleep, clock=time.monot
 
 def wait_from_env(env, default=0):
     value = env.get('SOURCE_PENDING_WAIT_SECONDS', '')
-    return int(value) if re.fullmatch('[0-9]{1,3}', value) else default
+    # A malformed explicit value never silently falls back to the default wait: it disables the
+    # wait (fail closed, immediate refusal) so a typo cannot add delay the operator did not ask for.
+    if value == '':
+        return default
+    return int(value) if re.fullmatch('[0-9]{1,3}', value) else 0

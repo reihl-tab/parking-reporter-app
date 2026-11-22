@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 
 from live_batch_input import need
@@ -45,7 +46,7 @@ def pin_inputs(env, now=None):
 def source_guard(env, read=github_read, wait=0, sleep=None):
     """`wait` bounds a re-read of the whole guard while ONLY unfinished checks remain; 0 never waits."""
     return diagnostics.guard_with_wait(lambda: _source_guard_once(env, read), wait,
-                                       sleep or __import__('time').sleep)
+                                       sleep or time.sleep)
 
 
 def _source_guard_once(env, read):
