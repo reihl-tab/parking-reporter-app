@@ -83,6 +83,26 @@ Progress and the receipt are written to one primary claim (the leading original)
 Several approved cases are still dispatched one at a time, each with its own
 case identity and receipt.
 
+## General approved-report batch (`FILE_APPROVED_REPORT_BATCH_ONCE`)
+
+The existing main-only batch workflow also accepts `FILE_APPROVED_REPORT_BATCH_ONCE` for 1..20
+general approved reports in one run: each case has any known numeric category (data, no allowlist or
+catalogue fetch), one or more photos, a blank house number with an approved location description
+if needed, and raw JPEG or PNG originals as in the single route. The old `FILE_APPROVED_BATCH_ONCE`
+(sidewalk 1145 with a plate and one photo) is unchanged.
+
+Every case stays its own municipal case with its own wording, photos, claims and receipt; nothing is
+merged. The package is `manifest.json` plus `cases/NNN/` directories, each exactly one single-route
+package (`trial.json`, originals, photos) pinned by digest. Report identities must be short safe
+names and unique, and no photo hash may repeat across cases. The same read-only history check as the
+legacy batch runs over every original and outgoing photo before anything is reserved. Then all
+cases are preflighted with one login, EVERY original of EVERY case is reserved (primary claim plus
+pointer claims per case), and only then are cases filed one after another. Any refusal or uncertainty
+stops the whole batch with no retry, resume, skip or replacement case: later cases are never
+contacted, completed receipts are written to the encrypted result, and the uncertain case stays held
+in its primary claim for manual reconciliation (see the orphan reservation note above). Because the
+workflow is main-only, merging to main while a batch runs invalidates its source guard.
+
 ## End of a submission
 
 The assistant that dispatches owns monitoring and branch deletion. Read the

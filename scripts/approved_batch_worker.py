@@ -29,7 +29,7 @@ def pin_inputs(env, now=None):
          env.get('GITHUB_REF') == 'refs/heads/main', 'new main-only batch dispatch required')
     need(env.get('GITHUB_ACTOR_ID') == OWNER_ID and env.get('GITHUB_TRIGGERING_ACTOR') == 'reihlinstinct',
          'batch actor refused')
-    need(env.get('BATCH_CONFIRM') == 'FILE_APPROVED_BATCH_ONCE' and
+    need(env.get('BATCH_CONFIRM') in {'FILE_APPROVED_BATCH_ONCE', 'FILE_APPROVED_REPORT_BATCH_ONCE'} and
          env.get('TRIAL_OTHER_WRITERS_FENCED') == 'CONFIRMED', 'batch approval or fence refused')
     need(re.fullmatch('[0-9a-f]{40}', env.get('GITHUB_SHA', '')), 'batch source SHA refused')
     expiry = datetime.fromisoformat(env.get('SUBMISSION_EXPIRES_AT', ''))
@@ -170,8 +170,15 @@ def main():
         subprocess.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-md','sha256','-iter','200000',
                         '-in',str(root/'input.zip.enc'),'-out',str(root/'input.zip'),'-pass','env:TRIAL_DATA_KEY'],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
-        cases, trials, photos, photo_oids = validate(root/'input.zip')
-        stage_photos(root, trials, photos)
+        general = env.get('BATCH_CONFIRM') == 'FILE_APPROVED_REPORT_BATCH_ONCE'
+        if general:
+            # General route: any known numeric category, one or more photos per case.
+            import approved_report_batch as general_batch
+            manifests, outgoing, trials, photo_oids = general_batch.validate_batch_package(root/'input.zip')
+            general_batch.stage_photos(root, manifests, outgoing)
+        else:
+            cases, trials, photos, photo_oids = validate(root/'input.zip')
+            stage_photos(root, trials, photos)
         heads = private_heads(env)
         snapshots = history_snapshot(root, env, heads, photo_oids)
         password = env['TRIAL_DATA_KEY'].encode()
@@ -191,16 +198,28 @@ def main():
             need(approved == trials and private_heads(env) == heads, 'batch history changed before reservation')
 
         guard()
-        child.update(BATCH_CASES_AUTHORIZED='APPROVED_CASES_ONCE', BATCH_PRIVATE_ROOT=str(root))
+        child.update(BATCH_CASES_AUTHORIZED='APPROVED_REPORTS_ONCE' if general else 'APPROVED_CASES_ONCE',
+                     BATCH_PRIVATE_ROOT=str(root))
         cp = Path('app/build/batch-bridge/classpath.txt').read_text().strip()
         need(bool(cp), 'batch production bridge unavailable')
         from live_batch_hybrid import BridgeAdapter
         with (root/'bridge-private.stderr').open('wb') as error:
-            adapter = BridgeAdapter(['java','-cp',cp,'io.github.reihlinstinct.reporter.municipal.ApprovedCaseBatchBridge'],child,error)
-            results = run(cases, api=adapter,
-                          claim_factory=lambda original: PrivateTrialClaim(original,env['BATCH_PRIVATE_CONTENTS_TOKEN'],password),
-                          reconcile=reconcile_current, guard=guard, run_id=env['GITHUB_RUN_ID'])
-            (root/'result.json.enc').write_bytes(encrypt_record({'reports':results}, password))
+            bridge_class = 'ApprovedReportBatchBridge' if general else 'ApprovedCaseBatchBridge'
+            adapter = BridgeAdapter(['java','-cp',cp,'io.github.reihlinstinct.reporter.municipal.'+bridge_class],child,error)
+            claims = lambda original: PrivateTrialClaim(original,env['BATCH_PRIVATE_CONTENTS_TOKEN'],password)
+            if general:
+                done = []
+                try:
+                    general_batch.run_batch(manifests, api=adapter, claim_factory=claims,
+                                            reconcile=reconcile_current, guard=guard, run_id=env['GITHUB_RUN_ID'],
+                                            results=done)
+                finally:
+                    # Completed receipts survive a later stop; claims keep the uncertain case.
+                    (root/'result.json.enc').write_bytes(encrypt_record({'reports': done}, password))
+            else:
+                results = run(cases, api=adapter, claim_factory=claims,
+                              reconcile=reconcile_current, guard=guard, run_id=env['GITHUB_RUN_ID'])
+                (root/'result.json.enc').write_bytes(encrypt_record({'reports':results}, password))
         print('APPROVED_BATCH_COMPLETE_ENCRYPTED_RECEIPTS_NO_REPLAY'); return 0
     except BaseException:
         print('APPROVED_BATCH_STOPPED_RECONCILE_NO_REPLAY'); return 1
