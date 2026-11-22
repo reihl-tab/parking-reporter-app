@@ -15,6 +15,7 @@ import io.github.reihlinstinct.reporter.ui.commitPreparedPhotos
 import io.github.reihlinstinct.reporter.ui.commitRemovedPhoto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
@@ -80,6 +81,34 @@ class DraftPhotoRaceTest {
         assertNull(DraftPhotoCompletion.applicationFor(null, 0L, "reportA", 0L))
     }
 
+    @Test fun completionAnnouncedOnlyWhenApplied() {
+        assertTrue(DraftPhotoCompletion.announcesCompletion(1L))
+        assertFalse(DraftPhotoCompletion.announcesCompletion(null))
+    }
+
+    @Test fun failureAnnouncedOnlyOnSameRecordAndRevision() {
+        // Same record, same starting revision: A's refusal/failure shows over A.
+        assertTrue(DraftPhotoCompletion.announcesFailure("reportA", 0L, "reportA", 0L))
+        // A -> B switch during the import: A's refusal/failure must not post over B.
+        assertFalse(DraftPhotoCompletion.announcesFailure("reportB", 0L, "reportA", 0L))
+        // Same record but the revision advanced meanwhile: A's newer state is not
+        // the context the failed operation started from.
+        assertFalse(DraftPhotoCompletion.announcesFailure("reportA", 1L, "reportA", 0L))
+        // Nothing open at all.
+        assertFalse(DraftPhotoCompletion.announcesFailure(null, 0L, "reportA", 0L))
+    }
+
+    @Test fun immediateRejectionAlwaysAnnouncesNeutrally() {
+        // EVERY immediate rejection announces - a lost action is never silent - and
+        // always with the SAME neutral, non-attributing retry key: lost binding
+        // (process recreation), a different open record, and no open draft alike.
+        val key = "shell.photos.not_added_retry"
+        assertEquals(key, DraftPhotoCompletion.immediateRefusalMessageKey(null, null))
+        assertEquals(key, DraftPhotoCompletion.immediateRefusalMessageKey("reportB", "reportA"))
+        assertEquals(key, DraftPhotoCompletion.immediateRefusalMessageKey(null, "reportA"))
+        assertEquals(key, DraftPhotoCompletion.immediateRefusalMessageKey("reportB", null))
+    }
+
     @Test fun inFlightAddDoesNotOverwriteSwitchedDraft() = runBlocking {
         val a = draft("reportA", "a".repeat(64)); seed(a)
         val b = draft("reportB", "c".repeat(64)); seed(b)
@@ -107,6 +136,9 @@ class DraftPhotoRaceTest {
         // The shell's actual application decision for this arrival: B stays B.
         val applyTo = DraftPhotoCompletion.applicationFor(openId, openRevision, a.evidence.stableId, 0L)
         assertNull("A's result must not overwrite the open B draft", applyTo)
+        // ...and no "photos added" banner or failure status appears over B for A's result.
+        assertFalse(DraftPhotoCompletion.announcesCompletion(applyTo))
+        assertFalse(DraftPhotoCompletion.announcesFailure(openId, openRevision, a.evidence.stableId, 0L))
         assertEquals("reportB", openId)
         assertEquals(0L, openRevision)
         // A's ledger update stands and its original is claimed and kept.
@@ -136,7 +168,10 @@ class DraftPhotoRaceTest {
         release.complete(Unit)
         job.await()
         // The shell's actual application decision for this arrival: B stays B.
-        assertNull(DraftPhotoCompletion.applicationFor(openId, openRevision, a.evidence.stableId, 1L))
+        val applyTo = DraftPhotoCompletion.applicationFor(openId, openRevision, a.evidence.stableId, 1L)
+        assertNull(applyTo)
+        assertFalse(DraftPhotoCompletion.announcesCompletion(applyTo))
+        assertFalse(DraftPhotoCompletion.announcesFailure(openId, openRevision, a.evidence.stableId, 1L))
         assertEquals("reportB", openId)
         assertEquals(0L, openRevision)
         // A's ledger update stands: claim released, removed original deleted.
@@ -151,7 +186,8 @@ class DraftPhotoRaceTest {
         val atCommit = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val job = Job()
-        val deferred = async(job) {
+        val scope = CoroutineScope(coroutineContext + job)
+        val deferred = scope.async {
             commitPreparedPhotos(db, a, 0L, prepared,
                 afterCommit = {
                     // The ledger commit has landed; hold the boundary open so the
@@ -198,7 +234,8 @@ class DraftPhotoRaceTest {
         // stale-revision rollback still discards the unclaimed copies.
         val started = CompletableDeferred<Unit>()
         val job = Job()
-        val deferred = async(job) {
+        val scope = CoroutineScope(coroutineContext + job)
+        val deferred = scope.async {
             started.complete(Unit)
             runCatching { commitPreparedPhotos(db, a, 7L, prepared, deleteOrphaned = { f -> discarded += f; true }) }
         }

@@ -40,6 +40,29 @@ internal object DraftPhotoCompletion {
      *  starting revision, or no draft is open. */
     fun applicationFor(openStableId: String?, openRevision: Long, opStableId: String, opStartRevision: Long): Long? =
         if (openStableId == opStableId && openRevision == opStartRevision) opStartRevision + 1 else null
+
+    /** A photo add/remove completion is announced only on the draft its result was
+     *  actually applied to. A superseded result (the person moved to another record
+     *  or the record advanced) still landed in the ledger, but a "photos added" /
+     *  "removed" banner over a DIFFERENT open draft would mislead, so none shows. */
+    fun announcesCompletion(applyTo: Long?): Boolean = applyTo != null
+
+    /** A photo add/remove REFUSAL or FAILURE (duplicate/limit refusal, import or
+     *  commit error) is announced only while the open draft is still the exact record
+     *  AND revision the operation started on. Over another record (A -> B) or over
+     *  the same record at an advanced revision, the message would misattribute A's
+     *  failure to state that is no longer A's operation context. */
+    fun announcesFailure(openStableId: String?, openRevision: Long, opStableId: String, opStartRevision: Long): Boolean =
+        applicationFor(openStableId, openRevision, opStableId, opStartRevision) != null
+
+    /** The message key for an immediate recipient rejection at result arrival. EVERY
+     *  rejection announces - a lost picker/camera action is never silent, whatever is
+     *  on screen - and always with the SAME neutral, non-attributing retry text: the
+     *  bound recipient may be closed or recreated, and another record may be open, so
+     *  the message neither names the bound record nor reads as a failure of the
+     *  record on screen. */
+    fun immediateRefusalMessageKey(openStableId: String?, boundRecipientId: String?): String =
+        "shell.photos.not_added_retry"
 }
 
 /**

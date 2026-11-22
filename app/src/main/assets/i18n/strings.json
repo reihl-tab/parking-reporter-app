@@ -285,6 +285,14 @@
       "am": "በመሣሪያው ላይ ተቀምጧል፣ አልተላከም",
       "fr": "Enregistré sur cet appareil, non envoyé"
     },
+    "shell.status.busy": {
+      "he": "פעולה אחרת מתבצעת, יש לנסות שוב בעוד רגע",
+      "en": "Another action is in progress; try again in a moment",
+      "ar": "هناك إجراء آخر قيد التنفيذ؛ حاول مرة أخرى بعد لحظة",
+      "ru": "Выполняется другое действие; повторите попытку через мгновение",
+      "am": "ሌላ እርምጃ በሂደት ላይ ነው፤ ትንሽ በኋላ እንደገና ይሞክሩ",
+      "fr": "Une autre action est en cours ; réessayez dans un instant"
+    },
     "shell.status.draft_save_failed": {
       "he": "שמירה נכשלה, לא בוצעה שליחה",
       "en": "Saving failed, nothing was sent",
@@ -2956,6 +2964,14 @@
       "ru": "Фото добавлены, проверьте обращение снова перед отправкой",
       "am": "ፎቶዎች ተጨምረዋል፣ ከመላክዎ በፊት ሪፖርቱን እንደገና ይመልከቱ",
       "fr": "Photos ajoutées ; relisez le signalement avant l'envoi"
+    },
+    "shell.photos.not_added_retry": {
+      "he": "התמונות לא נוספו, יש לנסות שוב",
+      "en": "The photos were not added; try again",
+      "ar": "لم تُضف الصور؛ حاول مرة أخرى",
+      "ru": "Фотографии не добавлены; попробуйте ещё раз",
+      "am": "ፎቶዎች አልተጨመሩም፤ እንደገና ይሞክሩ",
+      "fr": "Les photos n'ont pas été ajoutées ; réessayez"
     },
     "shell.photos.removed": {
       "he": "התמונה הוסרה, יש לבדוק את הפנייה מחדש לפני שליחה",

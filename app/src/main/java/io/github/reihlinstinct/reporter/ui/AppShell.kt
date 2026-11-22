@@ -331,7 +331,9 @@ fun AppShell(
         }
     }
     fun saveDraft(shown: ReviewDraft) {
-        if (saving) return
+        // A busy refusal must be VISIBLE: while another ledger operation is in flight the
+        // edit is not stored, and the person has to know that instead of trusting a silent no-op.
+        if (saving) { status = strings.t("shell.status.busy"); return }
         // The photo list is owned by the ledger claims and the last stored draft, never by the edit screen's
         // older copy: an edit made before photos were added must not drop or resurrect any photo.
         val value = draft?.takeIf { it.evidence == shown.evidence }?.let { shown.copy(extraPhotos = it.extraPhotos) } ?: shown
@@ -446,15 +448,20 @@ fun AppShell(
     // Additional photos for the CURRENT draft: the whole selection is copied, read and claimed in one SQLite
     // transaction against the revision it started from, or nothing is kept (every copied file is deleted).
     fun addPhotos(uris: List<Uri>, capturedTemp: File? = null, recipientId: String?) {
-        val current = draft?.takeIf { DraftPhotoCompletion.recipientMatches(it.evidence.stableId, recipientId) } ?: run {
-            // No draft open, or the record this picker/camera session was launched for is no
-            // longer open: refuse VISIBLY and drop only the uncommitted camera copy.
-            status = strings.t("shell.photos.import_failed")
+        val open = draft
+        if (open == null || !DraftPhotoCompletion.recipientMatches(open.evidence.stableId, recipientId)) {
+            // The bound recipient is gone (closed, recreated, or the person switched records).
+            // ALWAYS announced, with a neutral retry message that misattributes nothing to the
+            // record on screen; only the uncommitted camera copy is dropped, never a claimed original.
+            status = strings.t(DraftPhotoCompletion.immediateRefusalMessageKey(open?.evidence?.stableId, recipientId))
             capturedTemp?.let { GalleryImport.deleteOrphaned(it) }
             return
         }
+        val current = open
         val startRevision = revision
-        if (saving) { capturedTemp?.let { GalleryImport.deleteOrphaned(it) }; return }
+        // Visible busy refusal for the MATCHING open draft: a dropped picker selection (or a
+        // deleted camera copy) is announced, never swallowed.
+        if (saving) { status = strings.t("shell.status.busy"); capturedTemp?.let { GalleryImport.deleteOrphaned(it) }; return }
         saving = true
         scope.launch(Dispatchers.Main) {
             try {
@@ -469,11 +476,17 @@ fun AppShell(
                         delete = { GalleryImport.deleteOrphaned(it) })
                 }
                 when (prepared) {
-                    is MultiPhotoImport.Prepared.Refused -> status = when (prepared.reason) {
-                        MultiPhotoImport.Reason.NO_CAPACITY -> strings.t("shell.photos.limit_reached")
-                        MultiPhotoImport.Reason.ALREADY_IN_REPORT, MultiPhotoImport.Reason.DUPLICATE_IN_SELECTION,
-                        MultiPhotoImport.Reason.OWNED_BY_OTHER_REPORT -> strings.t("shell.photos.duplicate")
-                        else -> strings.t("shell.photos.import_failed")
+                    is MultiPhotoImport.Prepared.Refused -> {
+                        // The refusal belongs to the record+revision this import started on: over a
+                        // switched or advanced draft it would misattribute A's refusal, so none shows.
+                        if (DraftPhotoCompletion.announcesFailure(draft?.evidence?.stableId, revision, current.evidence.stableId, startRevision)) {
+                            status = when (prepared.reason) {
+                                MultiPhotoImport.Reason.NO_CAPACITY -> strings.t("shell.photos.limit_reached")
+                                MultiPhotoImport.Reason.ALREADY_IN_REPORT, MultiPhotoImport.Reason.DUPLICATE_IN_SELECTION,
+                                MultiPhotoImport.Reason.OWNED_BY_OTHER_REPORT -> strings.t("shell.photos.duplicate")
+                                else -> strings.t("shell.photos.import_failed")
+                            }
+                        }
                     }
                     is MultiPhotoImport.Prepared.Ready -> {
                         // Commit + narrow discard live in commitPreparedPhotos: the copies are
@@ -486,13 +499,19 @@ fun AppShell(
                         // holds the truth and the open record belongs to a newer state.
                         val applyTo = DraftPhotoCompletion.applicationFor(draft?.evidence?.stableId, revision, current.evidence.stableId, startRevision)
                         if (applyTo != null) { revision = applyTo; draft = updated }
-                        status = if (prepared.trimmedBy > 0) strings.t("shell.photos.limit_reached") else strings.t("shell.photos.added")
+                        // Announce only on the draft the result was applied to: over a switched
+                        // record a "photos added" banner would describe A while showing B.
+                        if (DraftPhotoCompletion.announcesCompletion(applyTo)) {
+                            status = if (prepared.trimmedBy > 0) strings.t("shell.photos.limit_reached") else strings.t("shell.photos.added")
+                        }
                         reload()
                     }
                 }
             } catch (e: Exception) {
                 Log.w("AppShell", "adding photos failed", e)
-                status = strings.t("shell.photos.import_failed")
+                if (DraftPhotoCompletion.announcesFailure(draft?.evidence?.stableId, revision, current.evidence.stableId, startRevision)) {
+                    status = strings.t("shell.photos.import_failed")
+                }
             } finally {
                 // The camera file is only the source: the claimed copy is the one kept, on success and on refusal.
                 capturedTemp?.let { withContext(Dispatchers.IO) { GalleryImport.deleteOrphaned(it) } }
@@ -504,7 +523,8 @@ fun AppShell(
         val current = draft ?: return
         val startRevision = revision
         val target = current.extraPhotos.firstOrNull { it.evidence.stableId == photoId } ?: return
-        if (saving) return
+        // The tap came from THIS draft's strip, so a busy refusal here is attributable and visible.
+        if (saving) { status = strings.t("shell.status.busy"); return }
         saving = true
         scope.launch(Dispatchers.Main) {
             try {
@@ -513,10 +533,13 @@ fun AppShell(
                 // this removal started on, never to a draft the person switched to meanwhile.
                 val applyTo = DraftPhotoCompletion.applicationFor(draft?.evidence?.stableId, revision, current.evidence.stableId, startRevision)
                 if (applyTo != null) { revision = applyTo; draft = updated }
-                status = strings.t("shell.photos.removed"); reload()
+                if (DraftPhotoCompletion.announcesCompletion(applyTo)) status = strings.t("shell.photos.removed")
+                reload()
             } catch (e: Exception) {
                 Log.w("AppShell", "removing photo failed", e)
-                status = strings.t("shell.photos.import_failed")
+                if (DraftPhotoCompletion.announcesFailure(draft?.evidence?.stableId, revision, current.evidence.stableId, startRevision)) {
+                    status = strings.t("shell.photos.import_failed")
+                }
             } finally { saving = false }
         }
     }
