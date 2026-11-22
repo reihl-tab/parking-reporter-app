@@ -86,10 +86,13 @@ class TemplateReviewNoticeTest {
         var saved: ReviewDraft? = null
         show { ReviewScreen(draft().copy(plate = "", address = "", subject = ""), null,
             { saved = it }, {}, topicSnapshot = topics, topicsAvailable = true) }
+        // Follow the visible user path instead of invoking background semantics behind the consent dialog.
+        compose.onNodeWithText(labels.t("review.location.lookup_later")).performClick()
         compose.onNodeWithText(labels.t("topics.choose")).performScrollTo().performClick()
         compose.onNodeWithTag("picker-search-input").performTextInput("1145")
         compose.onNodeWithText(sidewalk.name).performClick()
         compose.onNodeWithTag("template-needs-review").assertDoesNotExist()
+        compose.onNodeWithText("אבקש לשלוח פקח", substring = true).performScrollTo().assertIsDisplayed()
         screenshot("template-fresh-empty-synthetic.png")
         compose.onNodeWithText(labels.t("review.save_draft")).performScrollTo().performClick()
         compose.runOnIdle {
@@ -117,6 +120,7 @@ class TemplateReviewNoticeTest {
         compose.onNodeWithText(curb.name).performScrollTo().performClick()
         compose.onNodeWithTag("picker-search-input").performTextInput("1145")
         compose.onNodeWithText(sidewalk.name).performClick()
+        compose.onNodeWithText(manual).performScrollTo().assertIsDisplayed()
         screenshot("template-manual-category-change-synthetic.png")
         compose.onNodeWithText(labels.t("review.save_draft")).performScrollTo().performClick()
         compose.runOnIdle {
