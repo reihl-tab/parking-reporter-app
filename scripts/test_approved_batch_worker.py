@@ -129,6 +129,41 @@ class WorkerTest(unittest.TestCase):
 
 
 
+class ReceiptPreservationTest(unittest.TestCase):
+    """Worker-level: completed receipts persist in result.json.enc even when a later case stops."""
+
+    def decrypt(self, blob, password):
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+        from cryptography.hazmat.primitives import hashes
+        self.assertEqual(blob[:13], b'api-trial-v1\x00')
+        salt, nonce, body = blob[13:29], blob[29:41], blob[41:]
+        key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt,
+                         iterations=200000).derive(password)
+        import json as js
+        return js.loads(AESGCM(key).decrypt(nonce, body, b'api-trial-record-v1'))
+
+    def test_completed_receipts_survive_an_uncertain_later_case(self):
+        import tempfile
+        from pathlib import Path
+        import test_approved_report_batch as tb
+        password = b'synthetic-password-16'
+        ports = tb.Ports(fail_create_at=2)  # case 1 completes; case 2 create is uncertain
+        items = [tb.case(1, '1280', 2)[0], tb.case(2, '1072', 1)[0]]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaises(ValueError):
+                w.run_general_preserving_receipts(root, items, ports, ports.claim,
+                                                  ports.reconcile, ports.guard, 'synthetic-run', password)
+            # The exception propagates, which is what makes main() print the fixed stop line.
+            receipt = self.decrypt((root/'result.json.enc').read_bytes(), password)
+        reports = receipt['reports']
+        self.assertEqual(len(reports), 1)  # exactly the completed case, never the uncertain one
+        self.assertEqual(reports[0]['state'], 'complete')
+        self.assertEqual(reports[0]['manifest']['report']['reportId'], 'case1')
+        self.assertTrue(all(r['state'] != 'complete' for r in ports.saved[tb.case(2, '1072', 1)[0]['originals'][0]['sha256']]))
+
+
 class HistoryReadinessTest(unittest.TestCase):
     def parse(self, raw):
         import contextlib,io

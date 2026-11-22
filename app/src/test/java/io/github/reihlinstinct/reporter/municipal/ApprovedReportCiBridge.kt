@@ -74,6 +74,9 @@ class ApprovedReportCiBridge(
         else -> error("unknown approved-report operation")
     }
 
+    /** Photos of this case not yet burned for attachment, so a batch knows when the case is finished. */
+    fun photosRemaining(): Int = ((prepared?.get("photos") as? List<*>)?.size ?: 0) - attemptedPhotos.size
+
     private fun photo(item: Map<String, Any?>, index: Int): ByteArray {
         require(item.keys == setOf("path", "sha256"))
         require(item["path"] == "photos/approved-${index + 1}.jpg")
