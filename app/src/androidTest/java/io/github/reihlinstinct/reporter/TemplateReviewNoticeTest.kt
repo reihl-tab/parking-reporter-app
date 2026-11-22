@@ -157,6 +157,9 @@ class TemplateReviewNoticeTest {
         compose.onNodeWithText(sidewalk.name).performScrollTo().performClick()
         compose.onNodeWithTag("picker-search-input").performTextInput("1144")
         compose.onNodeWithText(curb.name).performClick()
+        // Capture the regenerated description, not only the newly chosen category.
+        compose.onNode(hasText("מספר רישוי", substring = true) and hasText("אדום-לבן", substring = true))
+            .performScrollTo().assertIsDisplayed()
         screenshot("template-reopen-category-change-synthetic.png")
         compose.onNodeWithText(labels.t("review.save_draft")).performScrollTo().performClick()
         compose.runOnIdle {
