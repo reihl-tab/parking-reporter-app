@@ -172,4 +172,26 @@ class HistoryReadinessTest(unittest.TestCase):
             self.assertNotIn(canary,str(error.exception))
             self.assertNotIn(canary,out.getvalue())
 
+    def test_decoder_recursion_failure_is_constant_and_runtime_independent(self):
+        import contextlib, io
+        canary='private-path-identity-canary'
+        out=io.StringIO()
+        with patch.object(w.json,'loads',side_effect=RecursionError(canary)),contextlib.redirect_stdout(out),self.assertRaises(ValueError) as error:
+            w.bounded_history_tree(b'{}')
+        self.assertEqual(out.getvalue(),'APPROVED_BATCH_HISTORY_REFUSED reason=INVALID_JSON\n')
+        self.assertNotIn(canary,str(error.exception))
+        self.assertNotIn(canary,out.getvalue())
+
+    def test_actual_deep_json_refuses_without_assuming_python_decoder_depth(self):
+        import contextlib, io
+        raw=b'['*2000+b'"private-depth-canary"'+b']'*2000
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out),self.assertRaises(ValueError) as error:
+            w.bounded_history_tree(raw)
+        # Python decoder recursion limits differ by version. If decoding succeeds,
+        # the root list is still invalid; either route must refuse without input.
+        self.assertIn(out.getvalue(),['APPROVED_BATCH_HISTORY_REFUSED reason=INVALID_JSON\n',
+                                     'APPROVED_BATCH_HISTORY_REFUSED reason=INVALID_SHAPE\n'])
+        self.assertNotIn('private-depth-canary',str(error.exception))
+
 if __name__=='__main__':unittest.main()

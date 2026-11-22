@@ -37,7 +37,7 @@ Claude's exact c347ef0 review found two P2 gaps plus two minor proof/wording
 notes. They are addressed together, not treated as a completed PASS at a new head:
 
 - Refuse absolute twice-area <= 1e-12 square degrees, including decimal
-  collinear examples. This is below the pinned snapshot minimum6.3e-6; all243
+  collinear examples. This is below the pinned snapshot minimum 6.3e-6; all 243
   existing geometries still pass. It is not full topology validation.
 - Run address shard and online contract tests explicitly in repository CI after
   checkout, with a wiring regression.
@@ -49,5 +49,5 @@ notes. They are addressed together, not treated as a completed PASS at a new hea
   reads/hash-checks the file separately; do not describe the entire lookup as a
   single filesystem read. Every consumed snapshot is bounded and verified.
 
-Updated local proof:262 repository unittest and10 direct cache JVM tests pass;
-all243 pinned CBS geometries accepted. Review delta and new exact-head CI pending.
+Updated local proof: 262 repository unittest and 10 direct cache JVM tests pass;
+all 243 pinned CBS geometries accepted. Review delta and new exact-head CI pending.

@@ -77,7 +77,7 @@ def bounded_history_tree(raw):
     if len(raw) > 8*1024*1024: refuse('BYTE_LIMIT')
     try:
         tree = json.loads(raw)
-    except (ValueError, UnicodeError):
+    except (ValueError, UnicodeError, RecursionError):
         refuse('INVALID_JSON')
     if not isinstance(tree, dict): refuse('INVALID_SHAPE')
     if tree.get('truncated') is True: refuse('TRUNCATED')

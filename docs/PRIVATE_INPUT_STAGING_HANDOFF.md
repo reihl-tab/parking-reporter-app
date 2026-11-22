@@ -22,7 +22,10 @@ public, non-identifying preparation document. No environment or workflow changes
 are included.
 
 The repository documents multiple historical input mechanisms. The current
-protected encrypted-bundle contract is in `LIVE_ENCRYPTED_BUNDLE.md`. The older
+protected encrypted-bundle mechanism is in `LIVE_ENCRYPTED_BUNDLE.md`; its
+historical public publication contract is superseded for future real inputs.
+This does not retire the implemented validation mechanism or supply the
+separately reviewed private-binding implementation. The older
 private-photo reference route is described in `LIVE_PRIVATE_PHOTO_STAGING.md`.
 Do not assume that either document proves the current active route. Before an
 actual update, re-read the owning workflow and source at its exact approved
