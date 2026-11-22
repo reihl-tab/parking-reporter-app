@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.room.Room
 import io.github.reihlinstinct.reporter.BuildConfig
 import io.github.reihlinstinct.reporter.EntrySignal
 import io.github.reihlinstinct.reporter.EntryIntents
@@ -81,7 +80,7 @@ fun AppShell(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val database = remember { Room.databaseBuilder(context, ReportDatabase::class.java, "report-ledger.db").build() }
+    val database = remember { ReportDatabase.open(context) }
     DisposableEffect(Unit) { onDispose { database.close() } }
     // Issue #115: the UI language comes from "ui-prefs" (no authentication) and switches
     // text and layout direction live through ProvideStrings below.
@@ -136,7 +135,8 @@ fun AppShell(
         withContext(Dispatchers.IO) {
             try {
                 // Ledger rows' relative paths; GalleryImport compares only the file names.
-                val referenced = database.reports().all().map { it.originalRelativePath }.toSet()
+                val referenced = (database.reports().all().map { it.originalRelativePath } +
+                    database.reports().allClaims().map { it.originalRelativePath }).toSet()
                 GalleryImport.sweepUnreferenced(File(context.noBackupFilesDir, "originals"), referenced)
             } catch (_: Exception) {}
         }
@@ -372,7 +372,7 @@ fun AppShell(
                 val missing = initialReviewWarnings(evidence)
                 try {
                     withContext(Dispatchers.IO) {
-                        database.reports().reserve(ReportRecord(evidence.stableId, evidence.originalSha256,
+                        database.reports().reserveChecked(ReportRecord(evidence.stableId, evidence.originalSha256,
                             "originals/${file.name}", 0,
                             io.github.reihlinstinct.reporter.ledger.DraftCodec.encode(ReviewDraft(evidence, "", "", startSubject, "", missing)), null))
                     }
