@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from datetime import date
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import case_readonly_20261122 as r
 
@@ -43,10 +44,13 @@ class SourceReview(unittest.TestCase):
     def test_exact_head_pass_only(self):
         from case_readonly_source_guard import verify
         sha='a'*40;env=dict(READ_SOURCE_SHA=sha,GITHUB_SHA=sha)
-        verify(env,lambda path,env:dict(total_count=1,statuses=[dict(context='Independent review gate',state='success')]))
+        verify(env,lambda path,env:dict(total_count=1,statuses=[dict(context='Independent review gate',state='success')]),today=date(2026,11,22))
         for response in [dict(total_count=0,statuses=[]),dict(total_count=1,statuses=[dict(context='Independent review gate',state='pending')]),dict(total_count=2,statuses=[dict(context='Independent review gate',state='success')])]:
-            with self.assertRaises(ValueError):verify(env,lambda path,env:response)
-        with self.assertRaises(ValueError):verify(dict(env,GITHUB_SHA='b'*40),lambda *x:self.fail('network before source binding'))
+            with self.assertRaises(ValueError):verify(env,lambda path,env:response,today=date(2026,11,22))
+        with self.assertRaises(ValueError):verify(dict(env,GITHUB_SHA='b'*40),lambda *x:self.fail('network before source binding'),today=date(2026,11,22))
+    def test_fixed_day_expiry_precedes_network(self):
+        from case_readonly_source_guard import verify
+        with self.assertRaises(ValueError):verify({},lambda *x:self.fail('network outside date grant'),today=date(2026,11,23))
     def test_workflow_private_payload_only_encrypted_and_shared_fence(self):
         s=(Path(__file__).resolve().parents[1]/'.github/workflows/case-readonly-nov22.yml').read_text()
         self.assertIn('group: live-emulator-e2e',s);self.assertIn('environment: submission-no-review',s)
