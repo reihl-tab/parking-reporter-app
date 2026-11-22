@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import io.github.reihlinstinct.reporter.core.Evidence
+import io.github.reihlinstinct.reporter.i18n.ProvideStringsIfMissing
 import io.github.reihlinstinct.reporter.core.ExtraPhoto
 import io.github.reihlinstinct.reporter.core.ReviewDraft
 import io.github.reihlinstinct.reporter.ui.PhotoStrip
@@ -30,7 +31,9 @@ class PhotoStripTest {
     private fun show(d: ReviewDraft, busy: Boolean = false, ready: Boolean = false,
                      previews: Map<String, ImageBitmap?> = emptyMap(),
                      onAdd: () -> Unit = {}, onCamera: () -> Unit = {}, onRemove: (String) -> Unit = {}) =
-        compose.setContent { AppTheme { PhotoStrip(d, busy, previews, ready, onAdd = onAdd, onRemove = onRemove, onCamera = onCamera) } }
+        // PhotoStrip is a component, not a screen: unlike ReviewScreen it does not wrap itself in
+        // ProvideStringsIfMissing, so a standalone host must provide the catalog or keys render raw.
+        compose.setContent { AppTheme { ProvideStringsIfMissing { PhotoStrip(d, busy, previews, ready, onAdd = onAdd, onRemove = onRemove, onCamera = onCamera) } } }
 
     @Test fun singlePhotoShowsCountAndBothAddButtonsWithoutRemoveOrSendNote() {
         show(draft(0))
