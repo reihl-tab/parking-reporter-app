@@ -2844,6 +2844,94 @@
       "ru": "Название категории изменилось после подготовки шаблона. Текст для этой категории не добавлен. Проверьте описание перед отправкой.",
       "am": "የምድቡ ስም ከአብነቱ ዝግጅት በኋላ ተለውጧል። ለምድቡ የተዘጋጀው ጽሑፍ አልተጨመረም። ከመላክዎ በፊት መግለጫውን ይመልከቱ።",
       "fr": "Le nom de cette catégorie a changé depuis la préparation du modèle. Le texte propre à cette catégorie n'a pas été ajouté. Vérifiez la description avant l'envoi."
+    },
+    "photos.count_label": {
+      "he": "תמונות בפנייה",
+      "en": "Photos in this report",
+      "ar": "الصور في هذا البلاغ",
+      "ru": "Фото в обращении",
+      "am": "በዚህ ሪፖርት ውስጥ ያሉ ፎቶዎች",
+      "fr": "Photos dans ce signalement"
+    },
+    "photos.extra_label": {
+      "he": "תמונה",
+      "en": "Photo",
+      "ar": "صورة",
+      "ru": "Фото",
+      "am": "ፎቶ",
+      "fr": "Photo"
+    },
+    "photos.remove": {
+      "he": "הסר",
+      "en": "Remove",
+      "ar": "إزالة",
+      "ru": "Удалить",
+      "am": "አስወግድ",
+      "fr": "Retirer"
+    },
+    "photos.add_gallery": {
+      "he": "הוסף תמונות מהגלריה",
+      "en": "Add photos from the gallery",
+      "ar": "إضافة صور من المعرض",
+      "ru": "Добавить фото из галереи",
+      "am": "ከማዕከለ ስዕላት ፎቶዎችን ጨምር",
+      "fr": "Ajouter des photos de la galerie"
+    },
+    "photos.send_note": {
+      "he": "שליחת פנייה עם כמה תמונות עדיין לא פעילה, לא נשלח דבר",
+      "en": "Sending a report with several photos is not enabled yet; nothing was sent",
+      "ar": "إرسال بلاغ بعدة صور غير مفعّل بعد، لم يُرسل شيء",
+      "ru": "Отправка обращения с несколькими фото пока не включена, ничего не отправлено",
+      "am": "ከአንድ በላይ ፎቶ ያለው ሪፖርት መላክ ገና አልነቃም፣ ምንም አልተላከም",
+      "fr": "L'envoi d'un signalement avec plusieurs photos n'est pas encore activé ; rien n'a été envoyé"
+    },
+    "shell.photos.send_blocked": {
+      "he": "שליחת פנייה עם כמה תמונות עדיין לא פעילה, לא נשלח דבר",
+      "en": "Sending a report with several photos is not enabled yet; nothing was sent",
+      "ar": "إرسال بلاغ بعدة صور غير مفعّل بعد، لم يُرسل شيء",
+      "ru": "Отправка обращения с несколькими фото пока не включена, ничего не отправлено",
+      "am": "ከአንድ በላይ ፎቶ ያለው ሪፖርት መላክ ገና አልነቃም፣ ምንም አልተላከም",
+      "fr": "L'envoi d'un signalement avec plusieurs photos n'est pas encore activé ; rien n'a été envoyé"
+    },
+    "shell.photos.limit_reached": {
+      "he": "אפשר עד 5 תמונות לפנייה (מגבלה שלנו, לא של העירייה)",
+      "en": "A report can have up to 5 photos (our limit, not the city's)",
+      "ar": "يمكن إضافة حتى 5 صور لكل بلاغ (حدّنا نحن، وليس حدّ البلدية)",
+      "ru": "В обращении может быть до 5 фото (наш лимит, а не городской)",
+      "am": "በአንድ ሪፖርት እስከ 5 ፎቶዎች ይፈቀዳሉ (የእኛ ገደብ ነው፣ የከተማው አይደለም)",
+      "fr": "Un signalement peut avoir jusqu'à 5 photos (notre limite, pas celle de la ville)"
+    },
+    "shell.photos.duplicate": {
+      "he": "אחת התמונות כבר שייכת לפנייה, לא נוספה אף תמונה",
+      "en": "One of the photos already belongs to a report; nothing was added",
+      "ar": "إحدى الصور تنتمي إلى بلاغ بالفعل، لم تُضف أي صورة",
+      "ru": "Одно из фото уже в обращении, ничего не добавлено",
+      "am": "ከፎቶዎቹ አንዱ ቀድሞ በሪፖርት ውስጥ አለ፣ ምንም አልተጨመረም",
+      "fr": "Une des photos fait déjà partie d'un signalement ; rien n'a été ajouté"
+    },
+    "shell.photos.import_failed": {
+      "he": "התמונות לא נוספו, לא נוספה אף תמונה",
+      "en": "The photos could not be added; nothing was added",
+      "ar": "تعذّرت إضافة الصور، لم تُضف أي صورة",
+      "ru": "Не удалось добавить фото, ничего не добавлено",
+      "am": "ፎቶዎቹን መጨመር አልተቻለም፣ ምንም አልተጨመረም",
+      "fr": "Les photos n'ont pas pu être ajoutées ; rien n'a été ajouté"
+    },
+    "shell.photos.added": {
+      "he": "התמונות נוספו, יש לבדוק את הפנייה מחדש לפני שליחה",
+      "en": "Photos added; review the report again before sending",
+      "ar": "أُضيفت الصور، راجع البلاغ من جديد قبل الإرسال",
+      "ru": "Фото добавлены, проверьте обращение снова перед отправкой",
+      "am": "ፎቶዎች ተጨምረዋል፣ ከመላክዎ በፊት ሪፖርቱን እንደገና ይመልከቱ",
+      "fr": "Photos ajoutées ; relisez le signalement avant l'envoi"
+    },
+    "shell.photos.removed": {
+      "he": "התמונה הוסרה, יש לבדוק את הפנייה מחדש לפני שליחה",
+      "en": "Photo removed; review the report again before sending",
+      "ar": "أُزيلت الصورة، راجع البلاغ من جديد قبل الإرسال",
+      "ru": "Фото удалено, проверьте обращение снова перед отправкой",
+      "am": "ፎቶው ተወግዷል፣ ከመላክዎ በፊት ሪፖርቱን እንደገና ይመልከቱ",
+      "fr": "Photo retirée ; relisez le signalement avant l'envoi"
     }
   }
 }

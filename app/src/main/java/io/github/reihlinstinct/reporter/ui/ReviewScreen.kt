@@ -56,7 +56,8 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
     openTopics: (() -> Unit)? = null, topicSelected: ((String) -> Unit)? = null,
     recentTopics: List<String> = emptyList(), topicAliases: Map<String, List<String>> = emptyMap(),
     plateEnables: Set<String> = emptySet(), registryLookup: RegistryLookup? = null,
-    sidewalkScorer: (suspend (android.graphics.Bitmap) -> Float?)? = null) {
+    sidewalkScorer: (suspend (android.graphics.Bitmap) -> Float?)? = null,
+    photoStrip: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Issue #358 part 2: state held across a rotation only (process memory, see ReviewRotationState).
@@ -327,6 +328,7 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
             TextButton(onClick = { if (editing) dismissKeyboard(); editing = !editing }) { Text(s.t(if (editing) "review.edit.done" else "review.edit.start")) }
         }
         image?.let { Image(it, s.t("review.image_description"), modifier = Modifier.fillMaxWidth().height(220.dp)) }
+        photoStrip?.invoke()
         val selectedCode = io.github.reihlinstinct.reporter.core.TopicIdentity.code(draft.subject)
         val selectedRows = topicSnapshot?.topics.orEmpty().filter { it.code == selectedCode }
         val selectedTopic = selectedRows.firstOrNull()

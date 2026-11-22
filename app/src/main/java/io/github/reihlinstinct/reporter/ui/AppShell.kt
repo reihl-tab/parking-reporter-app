@@ -33,6 +33,8 @@ import io.github.reihlinstinct.reporter.core.ReviewDraft
 import io.github.reihlinstinct.reporter.core.SendGate
 import io.github.reihlinstinct.reporter.evidence.EvidenceReader
 import io.github.reihlinstinct.reporter.evidence.GalleryImport
+import io.github.reihlinstinct.reporter.evidence.MultiPhotoImport
+import io.github.reihlinstinct.reporter.ledger.PhotoClaim
 import io.github.reihlinstinct.reporter.i18n.LanguageResolver
 import io.github.reihlinstinct.reporter.i18n.ProvideStrings
 import io.github.reihlinstinct.reporter.i18n.Strings
@@ -180,6 +182,11 @@ fun AppShell(
         // where a tap stops (or that it never arrived - see the ReviewScreen
         // onClick log).
         Log.i("SUBMIT_FLOW", "submitReport entered: submitting=$submitting")
+        // Several photos are reviewed and stored, but the multi-photo send is not wired (issue 751). Never send only
+        // the first photo of a report the person reviewed as a set.
+        if (shown.extraPhotos.isNotEmpty() || draft?.extraPhotos?.isNotEmpty() == true) {
+            status = strings.t("shell.photos.send_blocked"); return
+        }
         if (submitting) {
             Log.i("SUBMIT_FLOW", "submitReport ignored: submitting already true")
             return
@@ -324,8 +331,11 @@ fun AppShell(
             }
         }
     }
-    fun saveDraft(value: ReviewDraft) {
+    fun saveDraft(shown: ReviewDraft) {
         if (saving) return
+        // The photo list is owned by the ledger claims and the last stored draft, never by the edit screen's
+        // older copy: an edit made before photos were added must not drop or resurrect any photo.
+        val value = draft?.takeIf { it.evidence == shown.evidence }?.let { shown.copy(extraPhotos = it.extraPhotos) } ?: shown
         saving = true
         scope.launch(Dispatchers.Main) {
             try {
@@ -428,6 +438,82 @@ fun AppShell(
             }
         }
     }
+    // Additional photos for the CURRENT draft: the whole selection is copied, read and claimed in one SQLite
+    // transaction against the revision it started from, or nothing is kept (every copied file is deleted).
+    fun addPhotos(uris: List<Uri>) {
+        val current = draft ?: return
+        val startRevision = revision
+        if (saving) return
+        saving = true
+        scope.launch(Dispatchers.Main) {
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    val dir = File(context.noBackupFilesDir, "originals")
+                    val owned = (database.reports().all().map { it.originalSha256 } +
+                        database.reports().allClaims().map { it.originalSha256 }).toSet()
+                    MultiPhotoImport.prepare(uris, current.photoSet().photos.map { it.originalSha256 }.toSet(), { it in owned },
+                        copy = { uri -> GalleryImport.copyToOriginals({ context.contentResolver.openInputStream(uri) }, dir) },
+                        // Extra photos never contribute a location: the report's place is the primary photo's, confirmed in review.
+                        read = { EvidenceReader().read(it).let { e -> e.copy(latitude = null, longitude = null) } },
+                        delete = { GalleryImport.deleteOrphaned(it) })
+                }
+                when (prepared) {
+                    is MultiPhotoImport.Prepared.Refused -> status = strings.t(when (prepared.reason) {
+                        MultiPhotoImport.Reason.NO_CAPACITY -> "shell.photos.limit_reached"
+                        MultiPhotoImport.Reason.ALREADY_IN_REPORT, MultiPhotoImport.Reason.DUPLICATE_IN_SELECTION,
+                        MultiPhotoImport.Reason.OWNED_BY_OTHER_REPORT -> "shell.photos.duplicate"
+                        else -> "shell.photos.import_failed"
+                    })
+                    is MultiPhotoImport.Prepared.Ready -> {
+                        try {
+                            val updated = current.addPhotos(prepared.photos)
+                            val position = current.extraPhotos.size
+                            val claims = prepared.photos.mapIndexed { i, p -> PhotoClaim(p.evidence.originalSha256, current.evidence.stableId,
+                                p.evidence.stableId, p.relativePath, position + i + 1) }
+                            withContext(Dispatchers.IO) {
+                                // reviewedDigest is cleared: a changed photo set must be reviewed again.
+                                database.reports().addPhotos(current.evidence.stableId, startRevision, claims,
+                                    io.github.reihlinstinct.reporter.ledger.DraftCodec.encode(updated), null)
+                            }
+                            revision = startRevision + 1; draft = updated
+                            status = strings.t(if (prepared.trimmedBy > 0) "shell.photos.limit_reached" else "shell.photos.added")
+                            reload()
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.IO) { prepared.discard { GalleryImport.deleteOrphaned(it) } }
+                            throw e
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("AppShell", "adding photos failed", e)
+                status = strings.t("shell.photos.import_failed")
+            } finally { saving = false }
+        }
+    }
+    fun removePhoto(photoId: String) {
+        val current = draft ?: return
+        val startRevision = revision
+        val target = current.extraPhotos.firstOrNull { it.evidence.stableId == photoId } ?: return
+        if (saving) return
+        saving = true
+        scope.launch(Dispatchers.Main) {
+            try {
+                val updated = current.removePhoto(photoId)
+                withContext(Dispatchers.IO) {
+                    database.reports().removePhoto(current.evidence.stableId, startRevision, target.evidence.originalSha256,
+                        io.github.reihlinstinct.reporter.ledger.DraftCodec.encode(updated), null)
+                    // The row no longer references the file: delete the now-unowned original.
+                    GalleryImport.deleteOrphaned(File(context.noBackupFilesDir, target.relativePath))
+                }
+                revision = startRevision + 1; draft = updated; status = strings.t("shell.photos.removed"); reload()
+            } catch (e: Exception) {
+                Log.w("AppShell", "removing photo failed", e)
+                status = strings.t("shell.photos.import_failed")
+            } finally { saving = false }
+        }
+    }
+    val pickMore = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(
+        io.github.reihlinstinct.reporter.core.DraftPhotoSet.MAX_PHOTOS)) { uris -> if (uris.isNotEmpty()) addPhotos(uris) }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importShared(uri)
     }
@@ -701,7 +787,12 @@ fun AppShell(
                 topicSnapshot = topicSnapshot, topicsAvailable = topicsConnection,
                 topicsLoading = topicsLoading, openTopics = ::openCityTopics,
                 topicSelected = { topicRepository.selected(it) }, recentTopics = topicRepository.recentCodes(), topicAliases = topicAliases, plateEnables = topicRepository.plateEnables(), registryLookup = registryLookup,
-                sidewalkScorer = { bitmap -> withContext(Dispatchers.Default) { io.github.reihlinstinct.reporter.recognition.SidewalkSuggestion.score(context, bitmap) } })
+                sidewalkScorer = { bitmap -> withContext(Dispatchers.Default) { io.github.reihlinstinct.reporter.recognition.SidewalkSuggestion.score(context, bitmap) } },
+                photoStrip = draft?.let { shownDraft -> {
+                    PhotoStrip(shownDraft, saving, onAdd = {
+                        pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, onRemove = ::removePhoto)
+                } })
         }
         "settings" -> SettingsScreen(profile, deleteSavedPassport = { cleared ->
             if (!hasDeviceCredential()) status = strings.t("shell.submit.no_device_lock")
