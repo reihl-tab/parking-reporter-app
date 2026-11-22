@@ -4,6 +4,7 @@ import hashlib
 import gzip
 import json
 import unittest
+import re
 ROOT=Path(__file__).resolve().parents[1]
 
 class OnlineAddressContractTest(unittest.TestCase):
@@ -64,6 +65,17 @@ class OnlineAddressContractTest(unittest.TestCase):
         source=(ROOT/'app/src/main/java/io/github/reihlinstinct/reporter/municipal/OnlineStreetDirectory.kt').read_text()
         self.assertNotIn('.verifiedFile()',source)
         self.assertEqual(3,source.count('.verifiedBytes()'))
+
+    def test_imported_two_pass_loader_reuses_one_captured_verified_snapshot(self):
+        source=(ROOT/'app/src/main/java/io/github/reihlinstinct/reporter/municipal/OnlineStreetDirectory.kt').read_text()
+        def snapshot_blocks(text):
+            # Pin both imported branches, not merely the total verifiedBytes call count.
+            return re.findall(r'if \(imported\.available\(\)\) \{\s*val bytes = imported\.verifiedBytes\(\)\s*return BundledStreetDirectory\.load \{ bytes\.inputStream\(\) \}\s*\}',text)
+        self.assertEqual(2,len(snapshot_blocks(source)))
+        mutant=source.replace('val bytes = imported.verifiedBytes()\n            return BundledStreetDirectory.load { bytes.inputStream() }',
+                              'return BundledStreetDirectory.load { imported.verifiedBytes().inputStream() }',1)
+        self.assertEqual(3,mutant.count('.verifiedBytes()')) # The old count-only check misses this mutation.
+        self.assertEqual(1,len(snapshot_blocks(mutant)))
 
     def test_address_regressions_are_wired_into_ci(self):
         workflow=(ROOT/'.github/workflows/repository-checks.yml').read_text()

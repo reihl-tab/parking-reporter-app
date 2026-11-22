@@ -1,4 +1,4 @@
-# Historical protected encrypted input bundle
+# Protected encrypted input bundle: current mechanism, historical publication contract
 
 The selected [future-private identifier boundary](TRIAL_IDENTIFIER_DISCLOSURE_DECISION.md)
 and [private input handoff](PRIVATE_INPUT_STAGING_HANDOFF.md) supersede the
@@ -10,8 +10,10 @@ must remain paired privately; this does not permit mutable input, missing-pin
 decryption, fallback, activation or dispatch. Existing historical ciphertext,
 pins, workflow and validation remain unchanged.
 
-The description below records the existing historical contract only, not
-permission to publish a new real bundle:
+The validation/staging mechanism below remains implemented. Its historical
+public publication contract is superseded for future real inputs; the mechanism
+is not thereby retired. This document does not prove the route is currently
+active or grant permission to publish, decrypt or dispatch a new real bundle:
 
 For the historical one-report live app path, the protected workflow stages only `trial/live-input.zip.enc`, whose ciphertext SHA256 is pinned in `trial/live-input.sha256`. No legacy photo fixture or private-repo token fallback is used. The cipher is OpenSSL AES256CBC with PBKDF2/200000 iterations and the existing protected TRIAL_DATA_KEY. No key or plaintext is committed.
 

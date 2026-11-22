@@ -163,7 +163,8 @@ class HistoryReadinessTest(unittest.TestCase):
                (json.dumps(dict(truncated=False,tree=[{}]*50001)).encode(),'ENTRY_LIMIT'),
                (json.dumps(dict(truncated=False,tree=[])).encode(),'EMPTY_TREE'),
                (json.dumps(dict(truncated=False,tree=canary)).encode(),'INVALID_SHAPE'),
-               (('{'+canary).encode(),'INVALID_JSON')]
+               (('{'+canary).encode(),'INVALID_JSON'),
+               (b'['*2000 + ('"'+canary+'"').encode() + b']'*2000,'INVALID_JSON')]
         for raw,token in cases:
             out=io.StringIO()
             with self.subTest(reason=token),contextlib.redirect_stdout(out),self.assertRaises(ValueError) as error:
