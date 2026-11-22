@@ -13,8 +13,9 @@ BASE = 'https://api.jerusalem.muni.il/CRMCityConnect/api/jerusalem/'
 MAX_BYTES = 16 * 1024 * 1024
 
 ERROR_CODES = frozenset({
-    'IDENTITY', 'LOGIN_SIZE', 'LOGIN_SHAPE', 'LOGIN_RESULT', 'LOGIN_TOKEN',
-    'CASES_SIZE', 'CASES_SHAPE', 'DAY_SCOPE', 'CONFIG_MISSING', 'INVALID_JSON',
+    'IDENTITY', 'LOGIN_SIZE', 'LOGIN_SHAPE', 'LOGIN_RESULT_MISSING', 'LOGIN_RESULT', 'LOGIN_TOKEN',
+    'CASES_SIZE', 'CASES_SHAPE', 'CASES_RESULT_MISSING', 'CASES_RESULT', 'CASES_LIST',
+    'CASES_ITEM', 'DAY_SCOPE', 'CONFIG_MISSING', 'INVALID_JSON',
     'INVALID_ENCODING', 'TIMEOUT', 'TRANSPORT', 'LOCAL_IO', 'INTERNAL',
 })
 PHASES = frozenset({'PREFLIGHT', 'LOGIN_REQUEST', 'LOGIN_RESPONSE',
@@ -89,6 +90,8 @@ def run(env, opener, clock=None, phase=lambda value: None):
     if not isinstance(login, dict):
         raise ReadFailure('LOGIN_SHAPE', 'login shape refused')
     token = login.get('Token')
+    if 'Success' not in login:
+        raise ReadFailure('LOGIN_RESULT_MISSING', 'login refused')
     if login.get('Success') is not True:
         raise ReadFailure('LOGIN_RESULT', 'login refused')
     if not isinstance(token,str) or not token or len(token)>4096:
@@ -110,8 +113,14 @@ def run(env, opener, clock=None, phase=lambda value: None):
     if not isinstance(data, dict):
         raise ReadFailure('CASES_SHAPE', 'case shape refused')
     incidents = data.get('incidents')
-    if data.get('is_success') is not True or not isinstance(incidents,list) or any(not isinstance(c,dict) for c in incidents):
-        raise ReadFailure('CASES_SHAPE', 'case shape refused')
+    if 'is_success' not in data:
+        raise ReadFailure('CASES_RESULT_MISSING', 'case shape refused')
+    if data.get('is_success') is not True:
+        raise ReadFailure('CASES_RESULT', 'case shape refused')
+    if not isinstance(incidents,list):
+        raise ReadFailure('CASES_LIST', 'case shape refused')
+    if any(not isinstance(c,dict) for c in incidents):
+        raise ReadFailure('CASES_ITEM', 'case shape refused')
     # Keep the bounded own-reporter day slice encrypted. Match plates only after
     # private decryption; no report identifiers belong in public source code.
     day_records = [record for record in incidents if on_authorized_day(record)]

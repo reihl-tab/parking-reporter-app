@@ -149,7 +149,8 @@ class SafeDiagnostics(unittest.TestCase):
         self.assertEqual((status,messages,saved),(0,['READ_ONLY_COMPLETE_PRIVATE_ARTIFACT'],True))
         self.assertEqual([x.method for x in calls],['POST','GET'])
     def test_login_response_codes_refuse_without_get(self):
-        for response,code in [(b'[]','LOGIN_SHAPE'),(dict(Success=False,Token='synthetic'),'LOGIN_RESULT'),
+        for response,code in [(b'[]','LOGIN_SHAPE'),(dict(Token='synthetic'),'LOGIN_RESULT_MISSING'),
+                              (dict(Success=False,Token='synthetic'),'LOGIN_RESULT'),
                               (dict(Success=1,Token='synthetic'),'LOGIN_RESULT'),
                               (dict(Success=True,Token=8),'LOGIN_TOKEN'),
                               (b'x'*65537,'LOGIN_SIZE'),(b'PRIVATE-SYNTHETIC-INVALID-JSON','INVALID_JSON')]:
@@ -176,8 +177,10 @@ class SafeDiagnostics(unittest.TestCase):
         self.assertEqual(messages,['READ_ONLY_FAILED_CASES_REQUEST_HTTP_502_NO_CASE_WRITES'])
         self.assertEqual((status,len(calls),saved),(1,2,False))
     def test_cases_response_shape_and_json_errors_do_not_emit_payloads(self):
-        for reply,code in [(b'[]','CASES_SHAPE'),(dict(is_success=1,incidents=[]),'CASES_SHAPE'),
-                           (dict(is_success=True,incidents=['PRIVATE-SYNTHETIC-RECORD']),'CASES_SHAPE'),
+        for reply,code in [(b'[]','CASES_SHAPE'),(dict(is_success=1,incidents=[]),'CASES_RESULT'),
+                           (dict(incidents=[]),'CASES_RESULT_MISSING'),
+                           (dict(is_success=True,incidents=None),'CASES_LIST'),
+                           (dict(is_success=True,incidents=['PRIVATE-SYNTHETIC-RECORD']),'CASES_ITEM'),
                            (b'PRIVATE-SYNTHETIC-NOT-JSON','INVALID_JSON')]:
             status,messages,calls,saved=self.invoke([dict(Success=True,Token='synthetic'),reply])
             self.assertEqual(messages,['READ_ONLY_FAILED_CASES_RESPONSE_'+code+'_NO_CASE_WRITES'])
