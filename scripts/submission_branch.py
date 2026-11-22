@@ -47,7 +47,7 @@ def pin_inputs(env, now=None):
          'only a new manual dispatch is allowed')
     need(env.get('GITHUB_ACTOR_ID') == OWNER_ID and env.get('GITHUB_TRIGGERING_ACTOR') == 'reihlinstinct',
          'actor refused')
-    need(env.get('SUBMISSION_CONFIRM') in {'FILE_ONE_APPROVED_CASE', 'FILE_ONE_APPROVED_CABLE_HAZARD', 'FILE_ONE_APPROVED_ABANDONED_BICYCLE'} and
+    need(env.get('SUBMISSION_CONFIRM') in {'FILE_ONE_APPROVED_CASE', 'FILE_ONE_APPROVED_CABLE_HAZARD', 'FILE_ONE_APPROVED_ABANDONED_BICYCLE', 'FILE_ONE_APPROVED_REPORT'} and
          env.get('TRIAL_OTHER_WRITERS_FENCED') == 'CONFIRMED', 'approval or writer fence missing')
     sha = env.get('GITHUB_SHA', '')
     need(re.fullmatch('[0-9a-f]{40}', sha), 'source SHA refused')
@@ -126,7 +126,8 @@ def source_guard(env, read=github_read):
 def bridge_mode(confirm):
     modes = {'FILE_ONE_APPROVED_CASE': 'TWO_CAR_ONCE',
              'FILE_ONE_APPROVED_CABLE_HAZARD': 'CABLE_HAZARD_ONCE',
-             'FILE_ONE_APPROVED_ABANDONED_BICYCLE': 'ABANDONED_BICYCLE_ONCE'}
+             'FILE_ONE_APPROVED_ABANDONED_BICYCLE': 'ABANDONED_BICYCLE_ONCE',
+             'FILE_ONE_APPROVED_REPORT': 'APPROVED_REPORT_ONCE'}
     need(confirm in modes, 'case mode refused')
     return modes[confirm]
 
@@ -158,9 +159,18 @@ def main():
         # and an exact event/category path, verified live again before any case write.
         cable_hazard = env['SUBMISSION_CONFIRM'] == 'FILE_ONE_APPROVED_CABLE_HAZARD'
         abandoned_bicycle = env['SUBMISSION_CONFIRM'] == 'FILE_ONE_APPROVED_ABANDONED_BICYCLE'
-        trial, photo = validate_package(root / 'input.zip', pin, cable_hazard=cable_hazard, abandoned_bicycle=abandoned_bicycle)
-        (root / 'photos').mkdir(mode=0o700)
-        (root / 'photos/approved.jpg').write_bytes(photo)
+        general_report = env['SUBMISSION_CONFIRM'] == 'FILE_ONE_APPROVED_REPORT'
+        if general_report:
+            from approved_report import validate_package as validate_general_package
+            manifest, approved_photos = validate_general_package(root / 'input.zip', pin)
+            for relative, data in approved_photos.items():
+                destination = root / relative
+                destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                destination.write_bytes(data)
+        else:
+            trial, photo = validate_package(root / 'input.zip', pin, cable_hazard=cable_hazard, abandoned_bicycle=abandoned_bicycle)
+            (root / 'photos').mkdir(mode=0o700)
+            (root / 'photos/approved.jpg').write_bytes(photo)
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from trial.l2tp import verify_municipal_routes
         def guard():
@@ -175,9 +185,16 @@ def main():
         cp = Path('app/build/batch-bridge/classpath.txt').read_text().strip()
         need(bool(cp), 'production bridge unavailable')
         with (root / 'bridge-private.stderr').open('wb') as error:
-            api = BridgeAdapter(['java', '-cp', cp, 'io.github.reihlinstinct.reporter.municipal.TwoCarCiBridge'], child, error)
-            claim = PrivateTrialClaim(pin['originalSha256'], env['BATCH_PRIVATE_CONTENTS_TOKEN'], env['TRIAL_DATA_KEY'].encode())
-            result = execute(trial['report'], pin, claim, api, guard, env['GITHUB_RUN_ID'])
+            bridge_class = 'ApprovedReportCiBridge' if general_report else 'TwoCarCiBridge'
+            api = BridgeAdapter(['java', '-cp', cp, 'io.github.reihlinstinct.reporter.municipal.' + bridge_class], child, error)
+            if general_report:
+                from approved_report import execute as execute_general_report
+                def claim_for(original_hash):
+                    return PrivateTrialClaim(original_hash, env['BATCH_PRIVATE_CONTENTS_TOKEN'], env['TRIAL_DATA_KEY'].encode())
+                result = execute_general_report(manifest, claim_for, api, guard, env['GITHUB_RUN_ID'])
+            else:
+                claim = PrivateTrialClaim(pin['originalSha256'], env['BATCH_PRIVATE_CONTENTS_TOKEN'], env['TRIAL_DATA_KEY'].encode())
+                result = execute(trial['report'], pin, claim, api, guard, env['GITHUB_RUN_ID'])
             (root / 'result.json.enc').write_bytes(encrypt_record(result, env['TRIAL_DATA_KEY'].encode()))
         print('ONE_APPROVED_CASE_COMPLETE_ENCRYPTED_RECEIPT_NO_REPLAY')
         return 0

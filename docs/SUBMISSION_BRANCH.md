@@ -66,6 +66,22 @@ attachment. The original-hash claim and accepted receipt are durable before
 attachment. A refusal or uncertain result stops, with no automatic retry,
 resume, fallback, claim reset or second case.
 
+## General approved report (`FILE_ONE_APPROVED_REPORT`)
+
+One approved report with a known numeric category and one or more photos.
+The category number is data: there is no per-category allowlist and no live
+catalogue fetch before the write. Wording, location text (a blank house number
+is allowed with an exact approved location description and ITM coordinates),
+street and every photo are bound by the exact package digest. The first photo
+digest is the public `submission/<prefix>` input as before. There is no fixed
+photo-count cap; the existing per-file, decoded-image and archive bounds stay.
+Every original-hash claim is reserved before any contact or case write, each
+attachment burns its intent before AddFile, and a refusal or uncertain result
+stops with no retry, replay or second case. The older modes are unchanged.
+Progress and the receipt are written to one primary claim (the leading original); the other originals get a create-only pointer reservation and one final write, so persistence grows linearly with photo count. If a later reservation refuses (a photo already held), earlier reservations from that run stay and block their photos. Recognise them by a `reserved` pointer record naming a primary original with no case; reconcile by hand against the primary and the city, never by rerunning. A `secondaryFinalizationFailed` result means the case is complete and the primary is authoritative.
+Several approved cases are still dispatched one at a time, each with its own
+case identity and receipt.
+
 ## End of a submission
 
 The assistant that dispatches owns monitoring and branch deletion. Read the
