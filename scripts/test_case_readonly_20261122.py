@@ -124,6 +124,88 @@ class CleanupFailure(unittest.TestCase):
             self.assertEqual(cleanup.returncode,0)
             self.assertFalse(target.exists())
 
+class SafeDiagnostics(unittest.TestCase):
+    env = ReadOnly.env
+    def invoke(self, replies, env=None, staging=None, clock=None):
+        messages=[]
+        class Transport(Fake):
+            def open(self, request, timeout):
+                if self.replies and isinstance(self.replies[0], Exception):
+                    self.calls.append(request)
+                    raise self.replies.pop(0)
+                return super().open(request, timeout)
+        transport=Transport(replies)
+        with tempfile.TemporaryDirectory() as root:
+            output=Path(root)/'private' if staging is None else staging
+            result=r.main(env=self.env if env is None else env, opener=transport,
+                          clock=clock or (lambda: NOW), emit=messages.append, staging=output)
+            saved=(output/'day-records.json').exists()
+        return result,messages,transport.calls,saved
+    def test_success_stages_do_not_change_one_login_one_get(self):
+        phases=[];fake=ReadOnly().fake([])
+        r.run(self.env,fake,clock=lambda: NOW,phase=phases.append)
+        self.assertEqual(phases,['LOGIN_REQUEST','LOGIN_RESPONSE','CASES_REQUEST','CASES_RESPONSE'])
+        status,messages,calls,saved=self.invoke([dict(Success=True,Token='synthetic'),dict(is_success=True,incidents=[])])
+        self.assertEqual((status,messages,saved),(0,['READ_ONLY_COMPLETE_PRIVATE_ARTIFACT'],True))
+        self.assertEqual([x.method for x in calls],['POST','GET'])
+    def test_login_response_codes_refuse_without_get(self):
+        for response,code in [(b'[]','LOGIN_SHAPE'),(dict(Success=False,Token='synthetic'),'LOGIN_RESULT'),
+                              (dict(Success=1,Token='synthetic'),'LOGIN_RESULT'),
+                              (dict(Success=True,Token=8),'LOGIN_TOKEN'),
+                              (b'x'*65537,'LOGIN_SIZE'),(b'PRIVATE-SYNTHETIC-INVALID-JSON','INVALID_JSON')]:
+            with self.subTest(code=code):
+                status,messages,calls,saved=self.invoke([response])
+                self.assertEqual(messages,['READ_ONLY_FAILED_LOGIN_RESPONSE_'+code+'_NO_CASE_WRITES'])
+                self.assertEqual((status,len(calls),saved),(1,1,False))
+    def test_configuration_and_identity_fail_before_network(self):
+        for env,code in [({},'CONFIG_MISSING'),(dict(self.env,REPORTER_ID_NUMBER='invalid'),'IDENTITY')]:
+            status,messages,calls,saved=self.invoke([],env=env)
+            self.assertEqual(messages,['READ_ONLY_FAILED_PREFLIGHT_'+code+'_NO_CASE_WRITES'])
+            self.assertEqual((status,calls,saved),(1,[],False))
+    def test_http_error_never_echoes_login_url_or_error_body(self):
+        from urllib.error import HTTPError
+        secret='SYNTHETIC-PRIVATE-TOKEN'
+        error=HTTPError('https://example.invalid/'+secret,403,secret,{},io.BytesIO(secret.encode()))
+        status,messages,calls,saved=self.invoke([error])
+        self.assertEqual(messages,['READ_ONLY_FAILED_LOGIN_REQUEST_HTTP_403_NO_CASE_WRITES'])
+        self.assertNotIn(secret,''.join(messages));self.assertEqual(len(calls),1)
+    def test_get_http_failure_is_not_retried_or_logged_as_login_failure(self):
+        from urllib.error import HTTPError
+        error=HTTPError('https://example.invalid/SYNTHETIC-TOKEN',502,'SYNTHETIC-BODY',{},None)
+        status,messages,calls,saved=self.invoke([dict(Success=True,Token='synthetic'),error])
+        self.assertEqual(messages,['READ_ONLY_FAILED_CASES_REQUEST_HTTP_502_NO_CASE_WRITES'])
+        self.assertEqual((status,len(calls),saved),(1,2,False))
+    def test_cases_response_shape_and_json_errors_do_not_emit_payloads(self):
+        for reply,code in [(b'[]','CASES_SHAPE'),(dict(is_success=1,incidents=[]),'CASES_SHAPE'),
+                           (dict(is_success=True,incidents=['PRIVATE-SYNTHETIC-RECORD']),'CASES_SHAPE'),
+                           (b'PRIVATE-SYNTHETIC-NOT-JSON','INVALID_JSON')]:
+            status,messages,calls,saved=self.invoke([dict(Success=True,Token='synthetic'),reply])
+            self.assertEqual(messages,['READ_ONLY_FAILED_CASES_RESPONSE_'+code+'_NO_CASE_WRITES'])
+            self.assertEqual((status,len(calls),saved),(1,2,False))
+    def test_unexpected_error_text_is_not_a_diagnostic(self):
+        status,messages,calls,saved=self.invoke([RuntimeError('PRIVATE-SYNTHETIC-ERROR')])
+        self.assertEqual(messages,['READ_ONLY_FAILED_LOGIN_REQUEST_INTERNAL_NO_CASE_WRITES'])
+        self.assertEqual((status,len(calls),saved),(1,1,False))
+    def test_staging_collision_does_not_overwrite_or_echo_existing_data(self):
+        with tempfile.TemporaryDirectory() as root:
+            path=Path(root);target=path/'day-records.json';target.write_text('PRIVATE-SYNTHETIC-EXISTING')
+            status,messages,calls,saved=self.invoke([dict(Success=True,Token='synthetic'),dict(is_success=True,incidents=[])],staging=path)
+            self.assertEqual(messages,['READ_ONLY_FAILED_STAGING_WRITE_LOCAL_IO_NO_CASE_WRITES'])
+            self.assertEqual(target.read_text(),'PRIVATE-SYNTHETIC-EXISTING')
+    def test_expired_day_reports_fixed_code_without_network(self):
+        status,messages,calls,saved=self.invoke([],clock=lambda:datetime(2026,11,23,tzinfo=timezone.utc))
+        self.assertEqual(messages,['READ_ONLY_FAILED_PREFLIGHT_DAY_SCOPE_NO_CASE_WRITES'])
+        self.assertEqual((status,calls,saved),(1,[],False))
+    def test_public_classifier_uses_only_fixed_codes_and_bounded_http_integers(self):
+        from urllib.error import HTTPError, URLError
+        for error,code in [(TimeoutError('private'),'TIMEOUT'),(URLError('private'),'TRANSPORT'),
+                           (UnicodeError('private'),'INVALID_ENCODING'),(OSError('private'),'LOCAL_IO'),
+                           (KeyError('private'),'CONFIG_MISSING'),
+                           (HTTPError('private','private','private',{},None),'INTERNAL'),
+                           (HTTPError('private',True,'private',{},None),'INTERNAL'),
+                           (r.ReadFailure('private','private'),'INTERNAL')]:
+            self.assertEqual(r.safe_failure_code(error),code)
+
 class SourceReview(unittest.TestCase):
     def test_exact_head_pass_only(self):
         from case_readonly_source_guard import verify
