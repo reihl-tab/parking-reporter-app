@@ -10,8 +10,9 @@ import zipfile
 import approved_report as a
 
 
-def fixture(count=2, category='7654321'):
-    originals = [b'\xff\xd8original-' + str(i).encode() for i in range(count)]
+def fixture(count=2, category='7654321', png=()):
+    originals = [(b'\x89PNG\r\n\x1a\nraw-' if i in png else b'\xff\xd8original-') + str(i).encode() for i in range(count)]
+    ext = lambda i: 'png' if i in png else 'jpg'
     photos = [b'\xff\xd8outgoing-' + str(i).encode() for i in range(count)]
     hashed = lambda data: hashlib.sha256(data).hexdigest()
     report = dict(reportId='synthetic-case', text='Synthetic approved wording.', subjectCode=category,
@@ -19,7 +20,7 @@ def fixture(count=2, category='7654321'):
         coordinateX=220000, coordinateY=630000,
         photos=[dict(path=f'photos/approved-{i+1}.jpg', sha256=hashed(p)) for i, p in enumerate(photos)])
     manifest = dict(schemaVersion=1, report=report,
-        originals=[dict(path=f'originals/photo-{i+1}.jpg', sha256=hashed(p)) for i, p in enumerate(originals)])
+        originals=[dict(path=f'originals/photo-{i+1}.{ext(i)}', sha256=hashed(p)) for i, p in enumerate(originals)])
     raw = json.dumps(manifest).encode()
     pin = dict(trialSha256=hashed(raw), originalSha256=hashed(originals[0]), outgoingSha256=hashed(photos[0]))
     entries = {'trial.json': raw}
@@ -110,6 +111,56 @@ class ApprovedReportTests(unittest.TestCase):
                 for name,data in entries.items():archive.writestr(name,data)
             for key in pin:
                 with self.assertRaises(ValueError):a.validate_package(path,dict(pin,**{key:'f'*64}))
+
+    def write_zip(self, entries):
+        directory = tempfile.mkdtemp(); path = Path(directory) / 'p.zip'
+        with zipfile.ZipFile(path, 'w') as archive:
+            for name, data in entries.items(): archive.writestr(name, data)
+        return path
+
+    def test_raw_png_original_keeps_its_hash_and_outgoing_stays_jpeg(self):
+        manifest, pin, entries = fixture(png=(0,))
+        self.assertEqual(manifest['originals'][0]['path'], 'originals/photo-1.png')
+        self.assertEqual(pin['originalSha256'], hashlib.sha256(entries['originals/photo-1.png']).hexdigest())
+        loaded, outgoing = a.validate_package(self.write_zip(entries), pin)
+        self.assertEqual(loaded, manifest)
+        self.assertTrue(all(d.startswith(b'\xff\xd8') for d in outgoing.values()))
+        ports = Ports(); result = a.execute(manifest, ports.claim, ports, ports.guard, 'synthetic-run')
+        self.assertEqual(result['state'], 'complete')
+        self.assertIn(pin['originalSha256'], ports.saved)
+
+    def test_original_format_and_extension_mismatches_refuse(self):
+        manifest, pin, entries = fixture(png=(0,))
+        # PNG bytes under a .jpg name, JPEG bytes under a .png name, unknown format, PNG outgoing.
+        e = dict(entries); e['originals/photo-1.jpg'] = e.pop('originals/photo-1.png')
+        manifest2, pin2, entries2 = fixture(png=())
+        e2 = dict(entries2); data = e2.pop('originals/photo-1.jpg'); e2['originals/photo-1.png'] = data
+        for mod, mpin in [(e, pin)]:
+            with self.assertRaises(ValueError): a.validate_package(self.write_zip(mod), mpin)
+        # Manifest renamed to match, but bytes do not match the signature.
+        bad = copy.deepcopy(manifest2); bad['originals'][0]['path'] = 'originals/photo-1.png'
+        raw = json.dumps(bad).encode()
+        ent = dict(entries2); ent['trial.json'] = raw; ent['originals/photo-1.png'] = ent.pop('originals/photo-1.jpg')
+        with self.assertRaises(ValueError):
+            a.validate_package(self.write_zip(ent), dict(pin2, trialSha256=hashlib.sha256(raw).hexdigest()))
+        # Unsupported original extension and PNG outgoing photo.
+        weird = copy.deepcopy(manifest); weird['originals'][0]['path'] = 'originals/photo-1.gif'
+        with self.assertRaises(ValueError): a.execute(weird, Ports().claim, Ports(), lambda: None, 'r')
+        # PNG outgoing photo with a fully consistent manifest, pin and archive: only the
+        # format admission can refuse it, never a hash mismatch.
+        m3, p3, e3 = fixture()
+        png = b'\x89PNG\r\n\x1a\noutgoing-0'
+        m3['report']['photos'][0]['sha256'] = hashlib.sha256(png).hexdigest()
+        raw3 = json.dumps(m3).encode()
+        e3 = dict(e3); e3['trial.json'] = raw3; e3['photos/approved-1.jpg'] = png
+        p3 = dict(p3, trialSha256=hashlib.sha256(raw3).hexdigest(), outgoingSha256=hashlib.sha256(png).hexdigest())
+        control = dict(e3); control['photos/approved-1.jpg'] = b'\xff\xd8outgoing-0'
+        m4 = copy.deepcopy(m3); m4['report']['photos'][0]['sha256'] = hashlib.sha256(control['photos/approved-1.jpg']).hexdigest()
+        raw4 = json.dumps(m4).encode(); control['trial.json'] = raw4
+        p4 = dict(p3, trialSha256=hashlib.sha256(raw4).hexdigest(), outgoingSha256=m4['report']['photos'][0]['sha256'])
+        a.validate_package(self.write_zip(control), p4)  # same construction with JPEG bytes is admitted
+        with self.assertRaises(ValueError) as refused: a.validate_package(self.write_zip(e3), p3)
+        self.assertEqual(str(refused.exception), 'approved image bytes mismatch')
 
     def test_invalid_structures_refuse_without_category_inference(self):
         report = fixture()[0]['report']

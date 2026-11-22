@@ -78,6 +78,7 @@ photo-count cap; the existing per-file, decoded-image and archive bounds stay.
 Every original-hash claim is reserved before any contact or case write, each
 attachment burns its intent before AddFile, and a refusal or uncertain result
 stops with no retry, replay or second case. The older modes are unchanged.
+Untouched originals may be JPEG (`originals/photo-N.jpg`) or PNG (`originals/photo-N.png`): the extension must match the file signature, the bytes are hashed and archived as they are (never decoded or converted, so the claim identity is the user's own file), and the 25 MiB original bound applies. The outgoing photos stay strict sanitized JPEGs. Other original formats are refused.
 Progress and the receipt are written to one primary claim (the leading original); the other originals get a create-only pointer reservation and one final write, so persistence grows linearly with photo count. If a later reservation refuses (a photo already held), earlier reservations from that run stay and block their photos. Recognise them by a `reserved` pointer record naming a primary original with no case; reconcile by hand against the primary and the city, never by rerunning. A `secondaryFinalizationFailed` result means the case is complete and the primary is authoritative.
 Several approved cases are still dispatched one at a time, each with its own
 case identity and receipt.
