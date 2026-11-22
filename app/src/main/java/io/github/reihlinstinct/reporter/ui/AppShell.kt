@@ -34,7 +34,6 @@ import io.github.reihlinstinct.reporter.core.SendGate
 import io.github.reihlinstinct.reporter.evidence.EvidenceReader
 import io.github.reihlinstinct.reporter.evidence.GalleryImport
 import io.github.reihlinstinct.reporter.evidence.MultiPhotoImport
-import io.github.reihlinstinct.reporter.ledger.PhotoClaim
 import io.github.reihlinstinct.reporter.i18n.LanguageResolver
 import io.github.reihlinstinct.reporter.i18n.ProvideStrings
 import io.github.reihlinstinct.reporter.i18n.Strings
@@ -365,6 +364,10 @@ fun AppShell(
     var pendingCategory by remember { mutableStateOf<String?>(null) }
     // True only while the camera is open to ADD a shot to the current draft (not to start a new report).
     var appendCamera by remember { mutableStateOf(false) }
+    // The picker/camera result belongs to the draft it was LAUNCHED for: while the system
+    // picker or camera is up the person can back out or open another record, so the
+    // recipient draft's id is captured at launch and checked when the result arrives.
+    var pendingPhotoRecipient by remember { mutableStateOf<String?>(null) }
     // The hint lives only for one camera session: it is cleared on any page other than the
     // camera (system Back, bottom nav, another entry) and is read only by a camera capture.
     LaunchedEffect(page) { if (page != "camera") { pendingCategory = null; appendCamera = false } }
@@ -442,8 +445,14 @@ fun AppShell(
     }
     // Additional photos for the CURRENT draft: the whole selection is copied, read and claimed in one SQLite
     // transaction against the revision it started from, or nothing is kept (every copied file is deleted).
-    fun addPhotos(uris: List<Uri>, capturedTemp: File? = null) {
-        val current = draft ?: run { capturedTemp?.let { GalleryImport.deleteOrphaned(it) }; return }
+    fun addPhotos(uris: List<Uri>, capturedTemp: File? = null, recipientId: String?) {
+        val current = draft?.takeIf { DraftPhotoCompletion.recipientMatches(it.evidence.stableId, recipientId) } ?: run {
+            // No draft open, or the record this picker/camera session was launched for is no
+            // longer open: refuse VISIBLY and drop only the uncommitted camera copy.
+            status = strings.t("shell.photos.import_failed")
+            capturedTemp?.let { GalleryImport.deleteOrphaned(it) }
+            return
+        }
         val startRevision = revision
         if (saving) { capturedTemp?.let { GalleryImport.deleteOrphaned(it) }; return }
         saving = true
@@ -467,25 +476,18 @@ fun AppShell(
                         else -> strings.t("shell.photos.import_failed")
                     }
                     is MultiPhotoImport.Prepared.Ready -> {
-                        try {
-                            val updated = current.addPhotos(prepared.photos)
-                            // Whole-set 1-based position: the primary is 1, the first extra is 2,
-                            // matching the strip's displayed numbering (extra #1 shows as photo 2).
-                            val position = current.extraPhotos.size + 1
-                            val claims = prepared.photos.mapIndexed { i, p -> PhotoClaim(p.evidence.originalSha256, current.evidence.stableId,
-                                p.evidence.stableId, p.relativePath, position + i + 1) }
-                            withContext(Dispatchers.IO) {
-                                // reviewedDigest is cleared: a changed photo set must be reviewed again.
-                                database.reports().addPhotos(current.evidence.stableId, startRevision, claims,
-                                    io.github.reihlinstinct.reporter.ledger.DraftCodec.encode(updated), null)
-                            }
-                            revision = startRevision + 1; draft = updated
-                            status = if (prepared.trimmedBy > 0) strings.t("shell.photos.limit_reached") else strings.t("shell.photos.added")
-                            reload()
-                        } catch (e: Exception) {
-                            withContext(Dispatchers.IO) { prepared.discard { GalleryImport.deleteOrphaned(it) } }
-                            throw e
-                        }
+                        // Commit + narrow discard live in commitPreparedPhotos: the copies are
+                        // deleted only while the ledger has NOT claimed them. Anything failing
+                        // after the commit (UI state, reload, cancellation) never deletes the
+                        // now-claimed originals.
+                        val updated = commitPreparedPhotos(database, current, startRevision, prepared) { GalleryImport.deleteOrphaned(it) }
+                        // Apply the in-memory update only while the open draft is still the exact
+                        // record AND revision this add started on; otherwise the ledger already
+                        // holds the truth and the open record belongs to a newer state.
+                        val applyTo = DraftPhotoCompletion.applicationFor(draft?.evidence?.stableId, revision, current.evidence.stableId, startRevision)
+                        if (applyTo != null) { revision = applyTo; draft = updated }
+                        status = if (prepared.trimmedBy > 0) strings.t("shell.photos.limit_reached") else strings.t("shell.photos.added")
+                        reload()
                     }
                 }
             } catch (e: Exception) {
@@ -506,14 +508,12 @@ fun AppShell(
         saving = true
         scope.launch(Dispatchers.Main) {
             try {
-                val updated = current.removePhoto(photoId)
-                withContext(Dispatchers.IO) {
-                    database.reports().removePhoto(current.evidence.stableId, startRevision, target.evidence.originalSha256,
-                        io.github.reihlinstinct.reporter.ledger.DraftCodec.encode(updated), null)
-                    // The row no longer references the file: delete the now-unowned original.
-                    GalleryImport.deleteOrphaned(File(context.noBackupFilesDir, target.relativePath))
-                }
-                revision = startRevision + 1; draft = updated; status = strings.t("shell.photos.removed"); reload()
+                val updated = commitRemovedPhoto(database, current, startRevision, target, context.noBackupFilesDir) { GalleryImport.deleteOrphaned(it) }
+                // Same binding as addPhotos: apply the result only to the exact record+revision
+                // this removal started on, never to a draft the person switched to meanwhile.
+                val applyTo = DraftPhotoCompletion.applicationFor(draft?.evidence?.stableId, revision, current.evidence.stableId, startRevision)
+                if (applyTo != null) { revision = applyTo; draft = updated }
+                status = strings.t("shell.photos.removed"); reload()
             } catch (e: Exception) {
                 Log.w("AppShell", "removing photo failed", e)
                 status = strings.t("shell.photos.import_failed")
@@ -521,7 +521,10 @@ fun AppShell(
         }
     }
     val pickMore = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(
-        io.github.reihlinstinct.reporter.core.DraftPhotoSet.MAX_PHOTOS)) { uris -> if (uris.isNotEmpty()) addPhotos(uris) }
+        io.github.reihlinstinct.reporter.core.DraftPhotoSet.MAX_PHOTOS)) { uris ->
+        val recipient = pendingPhotoRecipient; pendingPhotoRecipient = null
+        if (uris.isNotEmpty()) addPhotos(uris, recipientId = recipient)
+    }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importShared(uri)
     }
@@ -668,9 +671,13 @@ fun AppShell(
     Box(Modifier.padding(innerPadding)) {
     when (page) {
         "camera" -> CaptureScreen(onCaptured = { file ->
-            if (appendCamera) { appendCamera = false; page = "review"; addPhotos(listOf(Uri.fromFile(file)), capturedTemp = file) }
+            if (appendCamera) {
+                appendCamera = false; page = "review"
+                val recipient = pendingPhotoRecipient; pendingPhotoRecipient = null
+                addPhotos(listOf(Uri.fromFile(file)), capturedTemp = file, recipientId = recipient)
+            }
             else { val hint = pendingCategory; pendingCategory = null; startReview(file, categoryHint = hint) }
-        }, onCancel = { pendingCategory = null; page = if (appendCamera && draft != null) "review" else "home"; appendCamera = false })
+        }, onCancel = { pendingCategory = null; pendingPhotoRecipient = null; page = if (appendCamera && draft != null) "review" else "home"; appendCamera = false })
         "reports" -> {
             // Sent reports show the identifier saved with the submission (case number, else WebCaseIdInCRM).
             var sent by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -823,8 +830,15 @@ fun AppShell(
                 sidewalkScorer = { bitmap -> withContext(Dispatchers.Default) { io.github.reihlinstinct.reporter.recognition.SidewalkSuggestion.score(context, bitmap) } },
                 photoStrip = draft?.let { shownDraft -> {
                     PhotoStrip(shownDraft, saving, extraPreviews.mapValues { it.value?.first }, reviewedSet != null, onAdd = {
+                        pendingPhotoRecipient = draft?.evidence?.stableId
                         pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }, onRemove = ::removePhoto, onCamera = { requestCamera { appendCamera = true; page = "camera" } })
+                    }, onRemove = ::removePhoto, onCamera = {
+                        // Bind at the person's tap, BEFORE requestCamera's asynchronous
+                        // permission continuation: the open record can change while the
+                        // permission round trip is in flight.
+                        pendingPhotoRecipient = draft?.evidence?.stableId
+                        requestCamera { appendCamera = true; page = "camera" }
+                    })
                 } })
         }
         "settings" -> SettingsScreen(profile, deleteSavedPassport = { cleared ->
