@@ -13,6 +13,7 @@ from supervised_api_trial import attachable_receipt
 MAX_PACKAGE = 64 * 1024 * 1024
 MAX_JSON = 65536
 MAX_ORIGINAL = 25 * 1024 * 1024
+MAX_PHOTOS_PER_CASE = 5
 MAX_OUTGOING = 1100000
 JPEG_MAGIC = b'\xff\xd8'
 PNG_MAGIC = b'\x89PNG\r\n\x1a\n'
@@ -65,7 +66,10 @@ def validate_report(report):
              'vehicle identity class invalid')
         need(bool(report.get('plate')), 'vehicle class without identity')
     photos = report['photos']
-    need(isinstance(photos, list) and bool(photos), 'approved photos missing')
+    # Local cap (user 2026-11-22): at most five photos per report including the
+    # primary, to bound city load. OUR admission rule, not a verified municipal
+    # maximum; enforced identically on the single and batch routes.
+    need(isinstance(photos, list) and 1 <= len(photos) <= MAX_PHOTOS_PER_CASE, 'approved photos missing')
     hashes = set()
     for i, photo in enumerate(photos, 1):
         need(isinstance(photo, dict) and set(photo) == {'path', 'sha256'}, 'approved photo fields invalid')
