@@ -161,3 +161,15 @@ allowlisted formal review and source diff. Creator pinning needs a separate
 trusted-producer design and synthetic refusal tests; this patch does not pretend
 that matching a display name supplies provenance or silently tighten the known
 working recovery source. Blank-source main keeps its prior review semantics.
+
+## Early source-guard refusals
+
+A refused source guard prints one fixed line: `..._SOURCE_REFUSED reason=<TOKEN>`. Tokens are
+fixed literals, or `UNEXPECTED_<ExceptionClass>` for anything else. Nothing private, no response
+body and no path is printed. Check failures add counts and sanitized public check names
+(`CHECKS_FAILED failed=N pending=M names=...`, `CHECKS_PENDING pending=M names=...`).
+
+The only state that is re-read is "no check failed, required checks present, some still queued or
+running". The entrypoints re-run the whole guard (main, branch, pins, expiry, checks) every 10 seconds
+for at most `SOURCE_PENDING_WAIT_SECONDS` (default 90, capped at 300, `0` disables). A failed check, a
+missing check, a moved main or an expired approval refuses at once. The later pre-write guard never waits.
