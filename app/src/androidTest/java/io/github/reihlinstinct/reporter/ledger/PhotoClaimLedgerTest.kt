@@ -26,13 +26,13 @@ class PhotoClaimLedgerTest {
     }
     @After fun close() { db.close() }
 
-    @Test fun selectionIsClaimedAtomicallyWithTheDraft() = runBlocking {
+    @Test fun selectionIsClaimedAtomicallyWithTheDraft(): Unit = runBlocking {
         dao.reserveChecked(report("r1", 'a'))
         dao.addPhotos("r1", 0, listOf(claim("r1", 'b'), claim("r1", 'c', 2)), "{\"v\":1}", null)
         assertEquals(listOf(h('b'), h('c')), dao.claimsFor("r1").map { it.originalSha256 })
         assertEquals(1L, dao.find("r1")!!.revision)
     }
-    @Test fun duplicateAnywhereRollsBackTheWholeSelection() = runBlocking {
+    @Test fun duplicateAnywhereRollsBackTheWholeSelection(): Unit = runBlocking {
         dao.reserveChecked(report("r1", 'a')); dao.reserveChecked(report("r2", 'd'))
         dao.addPhotos("r2", 0, listOf(claim("r2", 'e')), "{}", null)
         for (dup in listOf('a', 'd', 'e')) {
@@ -41,17 +41,17 @@ class PhotoClaimLedgerTest {
             assertEquals(before, dao.find("r1")); assertTrue(dao.claimsFor("r1").isEmpty())
         }
     }
-    @Test fun staleRevisionRollsBackClaims() = runBlocking {
+    @Test fun staleRevisionRollsBackClaims(): Unit = runBlocking {
         dao.reserveChecked(report("r1", 'a'))
         assertThrows(Exception::class.java) { runBlocking { dao.addPhotos("r1", 5, listOf(claim("r1", 'b')), "{}", null) } }
         assertTrue(dao.claimsFor("r1").isEmpty())
     }
-    @Test fun newReportCannotTakeASecondaryPhoto() = runBlocking {
+    @Test fun newReportCannotTakeASecondaryPhoto(): Unit = runBlocking {
         dao.reserveChecked(report("r1", 'a')); dao.addPhotos("r1", 0, listOf(claim("r1", 'b')), "{}", null)
         assertThrows(Exception::class.java) { runBlocking { dao.reserveChecked(report("r2", 'b')) } }
         assertNull(dao.find("r2"))
     }
-    @Test fun racingImportsOfTheSamePhotoLeaveExactlyOneOwner() = runBlocking {
+    @Test fun racingImportsOfTheSamePhotoLeaveExactlyOneOwner(): Unit = runBlocking {
         dao.reserveChecked(report("r1", 'a')); dao.reserveChecked(report("r2", 'd'))
         val results = listOf("r1", "r2").map { id ->
             async(Dispatchers.IO) { runCatching { dao.addPhotos(id, 0, listOf(claim(id, 'z')), "{}", null) }.isSuccess }
@@ -59,7 +59,7 @@ class PhotoClaimLedgerTest {
         assertEquals(1, results.count { it })
         assertEquals(1, dao.allClaims().size)
     }
-    @Test fun localLimitOfFivePhotosIncludingPrimaryHoldsAcrossRacingImports() = runBlocking {
+    @Test fun localLimitOfFivePhotosIncludingPrimaryHoldsAcrossRacingImports(): Unit = runBlocking {
         dao.reserveChecked(report("r1", 'a'))
         val letters = "bcdef1"
         val results = letters.mapIndexed { i, c ->
@@ -71,7 +71,7 @@ class PhotoClaimLedgerTest {
         assertThrows(Exception::class.java) { runBlocking { dao.addPhotos("r1", 2, listOf(claim("r1", 'k'), claim("r1", 'l', 2)), "{}", null) } }
         assertEquals(4, 1 + dao.claimsFor("r1").size)
     }
-    @Test fun removeReleasesOwnershipAndAllowsReuse() = runBlocking {
+    @Test fun removeReleasesOwnershipAndAllowsReuse(): Unit = runBlocking {
         dao.reserveChecked(report("r1", 'a')); dao.addPhotos("r1", 0, listOf(claim("r1", 'b')), "{}", null)
         dao.removePhoto("r1", 1, h('b'), "{}", null)
         assertTrue(dao.claimsFor("r1").isEmpty())
