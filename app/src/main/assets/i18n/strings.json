@@ -2885,6 +2885,14 @@
       "am": "ሌላ ፎቶ አንሳ",
       "fr": "Prendre une autre photo"
     },
+    "photos.preview_unavailable": {
+      "he": "התצוגה המקדימה אינה זמינה",
+      "en": "preview unavailable",
+      "ar": "المعاينة غير متاحة",
+      "ru": "предпросмотр недоступен",
+      "am": "ቅድመ ዕይታ አይገኝም",
+      "fr": "aperçu indisponible"
+    },
     "photos.send_note": {
       "he": "שליחת פנייה עם כמה תמונות עדיין לא פעילה, לא נשלח דבר",
       "en": "Sending a report with several photos is not enabled yet; nothing was sent",

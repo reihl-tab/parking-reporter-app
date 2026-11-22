@@ -15,7 +15,7 @@ class ReviewedPhotoSetTest {
     @Test fun exactOrderedSetIsAccepted() {
         val set = ReviewedPhotoSet.of(draft, good)!!
         assertTrue(set.matches(draft))
-        assertEquals(64, set.digest().length)
+        assertEquals(64, set.bindingDigest(draft)!!.length)
     }
     @Test fun missingExtraReorderedOrDuplicateOutgoingIsRefused() {
         assertNull(ReviewedPhotoSet.of(draft, good.take(2)))
@@ -24,13 +24,18 @@ class ReviewedPhotoSetTest {
         assertNull(ReviewedPhotoSet.of(draft, listOf(rp('a', '1'), rp('b', '1'), rp('c', '3'))))
         assertNull(ReviewedPhotoSet.of(draft, listOf(rp('a', '1'), rp('b', '2'), rp('d', '3'))))
     }
-    @Test fun digestChangesWithAnyOutgoingByteHashOrOrder() {
-        val base = ReviewedPhotoSet.of(draft, good)!!.digest()
-        assertNotEquals(base, ReviewedPhotoSet.of(draft, listOf(rp('a', '1'), rp('b', '2'), rp('c', '4')))!!.digest())
-        assertEquals(base, ReviewedPhotoSet.of(draft, good)!!.digest())
+    @Test fun bindingChangesWithAnyOutgoingHashAndWithAnyDraftEdit() {
+        val base = ReviewedPhotoSet.of(draft, good)!!.bindingDigest(draft)!!
+        assertEquals(base, ReviewedPhotoSet.of(draft, good)!!.bindingDigest(draft))
+        assertNotEquals(base, ReviewedPhotoSet.of(draft, listOf(rp('a', '1'), rp('b', '2'), rp('c', '4')))!!.bindingDigest(draft))
+        // A plate, address or text edit must invalidate the review even though the photos are unchanged.
+        val set = ReviewedPhotoSet.of(draft, good)!!
+        assertNotEquals(base, set.bindingDigest(draft.edit(address = "other address")))
+        assertNotEquals(base, set.bindingDigest(draft.edit(text = "other text")))
     }
     @Test fun draftWithAnotherPhotoNoLongerMatches() {
         val set = ReviewedPhotoSet.of(draft, good)!!
+        assertNull(set.bindingDigest(draft.removePhoto("p3")))
         assertFalse(set.matches(draft.removePhoto("p3")))
         assertFalse(set.matches(draft.addPhotos(listOf(ExtraPhoto(ev("p4", 'd'), "originals/p4.jpg")))))
     }

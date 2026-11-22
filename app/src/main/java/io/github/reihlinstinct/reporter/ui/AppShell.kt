@@ -710,6 +710,20 @@ fun AppShell(
                     } catch (_: Exception) { null }
                 }
             }
+            // The outgoing derivative of EVERY added photo, made by the same OutgoingEvidence as the primary preview.
+            // A photo whose derivative fails stays listed as unavailable (null); it is never dropped.
+            val shownExtras = value.extraPhotos
+            val extraPreviews by produceState<Map<String, androidx.compose.ui.graphics.ImageBitmap?>>(emptyMap(), shownExtras.map { it.evidence.stableId }) {
+                this.value = withContext(Dispatchers.IO) {
+                    shownExtras.associate { photo ->
+                        photo.evidence.stableId to try {
+                            val out = io.github.reihlinstinct.reporter.evidence.OutgoingEvidence.prepare(File(context.noBackupFilesDir, photo.relativePath))
+                            if (out.originalHash != photo.evidence.originalSha256) null
+                            else BitmapFactory.decodeByteArray(out.jpeg, 0, out.jpeg.size)?.asImageBitmap()
+                        } catch (_: Exception) { null }
+                    }
+                }
+            }
             val outgoing = preview?.first
             val image = preview?.second
             // Live submit is always visible (owner 19:49: no master toggle
@@ -798,7 +812,7 @@ fun AppShell(
                 topicSelected = { topicRepository.selected(it) }, recentTopics = topicRepository.recentCodes(), topicAliases = topicAliases, plateEnables = topicRepository.plateEnables(), registryLookup = registryLookup,
                 sidewalkScorer = { bitmap -> withContext(Dispatchers.Default) { io.github.reihlinstinct.reporter.recognition.SidewalkSuggestion.score(context, bitmap) } },
                 photoStrip = draft?.let { shownDraft -> {
-                    PhotoStrip(shownDraft, saving, onAdd = {
+                    PhotoStrip(shownDraft, saving, extraPreviews, onAdd = {
                         pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }, onRemove = ::removePhoto, onCamera = { requestCamera { appendCamera = true; page = "camera" } })
                 } })

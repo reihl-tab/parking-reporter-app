@@ -1,7 +1,5 @@
 package io.github.reihlinstinct.reporter.core
 
-import java.security.MessageDigest
-
 /** One reviewed photo: the immutable original and the exact outgoing derivative the person saw. */
 data class ReviewedPhoto(val originalSha256: String, val outgoingSha256: String) {
     init {
@@ -14,16 +12,17 @@ data class ReviewedPhoto(val originalSha256: String, val outgoingSha256: String)
  * The ordered set of outgoing photos bound to a draft. Send may only use it when it matches the draft's
  * photos one-to-one in the same order and no outgoing image appears twice, so a missing, reordered, extra
  * or swapped image refuses instead of being sent. Pure model: it sends nothing.
+ * It holds no digest of its own: acceptance is [bindingDigest], which composes the existing draft binding.
  */
 class ReviewedPhotoSet private constructor(val photos: List<ReviewedPhoto>) {
-    /** Changes when any original, any outgoing byte hash or the order changes. */
-    fun digest(): String {
-        val canonical = (listOf("reviewed-photos-v1", photos.size.toString()) +
-            photos.flatMap { listOf(it.originalSha256, it.outgoingSha256) })
-            .joinToString("") { "${it.toByteArray(Charsets.UTF_8).size}:$it" }
-        return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-    }
+    /**
+     * The ONE acceptance digest: [DraftPhotoSet.bindingDigest] over the draft's own digest (plate, address, text,
+     * time, place, every photo) and the outgoing hash of each photo. Null when this set does not match the draft's
+     * photos, so a reviewed set can never stand in for a changed draft or a changed photo list.
+     */
+    fun bindingDigest(draft: ReviewDraft): String? =
+        if (!matches(draft)) null
+        else draft.photoSet().bindingDigest(draft.digest(), photos.associate { it.originalSha256 to it.outgoingSha256 })
     fun matches(draft: ReviewDraft): Boolean =
         photos.map { it.originalSha256 } == draft.photoSet().photos.map { it.originalSha256 }
 
