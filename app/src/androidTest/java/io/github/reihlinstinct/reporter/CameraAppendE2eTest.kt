@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.reihlinstinct.reporter.ledger.ReportDatabase
+import io.github.reihlinstinct.reporter.security.ReporterSettings
 import io.github.reihlinstinct.reporter.ui.AppShell
 import io.github.reihlinstinct.reporter.ui.theme.AppTheme
 import java.io.File
@@ -59,8 +60,15 @@ class CameraAppendE2eTest {
             assumeTrue("Test photo already has a report; leave it untouched", runBlocking { db.reports().findPhoto(primaryHash) } == null)
             val signal = mutableStateOf(EntrySignal(1, EntryIntents.Request.SharedPhoto(sharedUri.toString())))
             compose.setContent {
+                // Completed-onboarding settings: null settings land on the first-run screen,
+                // which defers the shared-photo entry and the review never appears (run 45030012055).
+                val settings = ReporterSettings(
+                    firstName = "ישראל", lastName = "ישראלי", phone = "123",
+                    idNumber = "000000018", email = "synthetic@example.invalid",
+                    municipalSubscriptionKey = "synthetic-key",
+                    municipalUsername = "synthetic-user", municipalPassword = "synthetic-pass")
                 AppTheme { AppShell(authenticate = { _, _, action -> action() }, requestCamera = { it() },
-                    readSettings = { null }, saveSettings = {}, entry = signal) }
+                    readSettings = { settings }, saveSettings = {}, entry = signal) }
             }
             compose.waitUntil(30_000) { compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("צלם תמונה נוספת").performScrollTo().performClick()
