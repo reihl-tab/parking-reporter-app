@@ -12,17 +12,20 @@ Hebrew user guide: the [wiki](https://github.com/reihlinstinct/parking-reporter-
 [![Source size, measured test coverage and issue statistics](https://raw.githubusercontent.com/reihlinstinct/parking-reporter-app/dashboard-assets/dashboard.svg)](https://github.com/reihlinstinct/parking-reporter-app/tree/dashboard-assets)
 
 Generated from integrated `main`, not open PRs. The image shows its snapshot time,
-source revision and coverage scope. Source size counts **nonblank physical source
-lines including comments**, not cloc lines or executable coverage lines.
+source revision and coverage scope. Source size uses **cloc 2.08 code lines**,
+excluding blank and comment-only lines, not executable coverage lines.
 
 Coverage comes from an existing successful main Android CI report: **debug JVM app classes only**, excluding `api-bridge` and emulator/E2E tests. Its own measurement date and revision remain visible, even when main advances. No report means unmeasured, never 0%.
+
+Production source is tracked Kotlin/Java under `app/src/main`; app tests are Kotlin/Java under `app/src/test` and `app/src/androidTest`. Debug code, bridge/support code, tools, config, data and docs are excluded.
 
 Snapshots refresh after successful main Android CI and once daily for issue-only changes.
 GitHub image caching can delay the image. Open/closed issue counts exclude pull
 requests. Trend history starts at the first collection, keeps one snapshot per
 UTC day (up to 180 days), and does not reconstruct or invent older measurements.
 
-The [collector and tests](scripts/metrics/) use Python's standard library. The
+The [collector and tests](scripts/metrics/) use Python's standard library plus
+checksum-pinned cloc 2.08 (Perl, already installed on Ubuntu). The
 [dashboard workflow](.github/workflows/readme-dashboard.yml) runs lightweight
 Ubuntu checks only. It reads existing reports, never dispatches native builds or
 municipal calls, and atomically updates SVG/JSON on the data-only
