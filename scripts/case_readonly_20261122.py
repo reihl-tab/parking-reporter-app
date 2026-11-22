@@ -1,4 +1,6 @@
 """One bounded read of this reporter's Nov22 cases. No municipal write API."""
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 import json
 import os
 from pathlib import Path
@@ -13,7 +15,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
 
-def run(env, opener):
+def assert_read_day(now=None):
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError('aware time required')
+    if now.astimezone(ZoneInfo('Asia/Jerusalem')).date() != date(2026, 11, 22):
+        raise ValueError('fixed-day read authority expired')
+
+def run(env, opener, clock=None):
+    clock = clock or (lambda: datetime.now(timezone.utc))
+    assert_read_day(clock())
     identity = env['REPORTER_ID_NUMBER']
     if not re.fullmatch(r'[0-9]{9}', identity):
         raise ValueError('identity refused')
@@ -32,23 +43,30 @@ def run(env, opener):
         raise ValueError('login refused')
     endpoint = BASE+'GetContactCases/'+urllib.parse.quote(token,safe='')+'/100000000/'+identity+'?from=2026-11-22&caseType=2'
     request = urllib.request.Request(endpoint, method='GET', headers=headers)
+    # Recheck after Login as well: even that request may cross midnight.
+    assert_read_day(clock())
     with opener.open(request, timeout=45) as response:
         raw = response.read(MAX_BYTES+1)
+    # The API has only a documented lower bound. Never retain a response that
+    # crossed the authorized day; do not invent an undocumented upper parameter.
+    assert_read_day(clock())
     if len(raw)>MAX_BYTES:
         raise ValueError('cases size refused')
     data = json.loads(raw)
     incidents = data.get('incidents')
-    if data.get('Success') is False or not isinstance(incidents,list) or any(not isinstance(c,dict) for c in incidents):
+    if data.get('Success') is not True or not isinstance(incidents,list) or any(not isinstance(c,dict) for c in incidents):
         raise ValueError('case shape refused')
     # Keep the bounded own-reporter day slice encrypted. Match plates only after
     # private decryption; no report identifiers belong in public source code.
-    return {'date':'2026-11-22','matched_records':incidents,'total_records':len(incidents)}
+    return {'date':'2026-11-22','day_records':incidents,'total_records':len(incidents)}
 
 if __name__=='__main__':
     try:
         result=run(os.environ,urllib.request.build_opener(NoRedirect()))
         target=Path('/tmp/city-readonly/selected-cases.json');target.parent.mkdir(mode=0o700,exist_ok=True)
-        target.write_text(json.dumps(result,ensure_ascii=False,indent=2));target.chmod(0o600)
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w') as stream:
+            json.dump(result, stream, ensure_ascii=False, indent=2)
         print('READ_ONLY_COMPLETE_PRIVATE_ARTIFACT')
     except Exception:
         raise SystemExit('READ_ONLY_FAILED_NO_CASE_WRITES') from None

@@ -1,4 +1,4 @@
-name: Read own seven Nov22 cases, encrypted evidence only
+name: Read own Nov22 day records, encrypted evidence only
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Verify exact source independent review before municipal access
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -46,7 +48,7 @@ jobs:
           J106_APP_PASSWORD: ${{ secrets.J106_APP_PASSWORD }}
           REPORTER_ID_NUMBER: ${{ secrets.REPORTER_ID_NUMBER }}
         run: python3 scripts/case_readonly_20261122.py
-      - name: Encrypt selected case evidence before any upload
+      - name: Encrypt own day evidence before any upload
         env:
           TRIAL_DATA_KEY: ${{ secrets.TRIAL_DATA_KEY }}
         run: |
@@ -55,10 +57,10 @@ jobs:
           test -n "$TRIAL_DATA_KEY"
           openssl enc -aes-256-cbc -pbkdf2 -md sha256 -iter 200000 -salt -in /tmp/city-readonly/selected-cases.json -out /tmp/city-readonly/selected-cases.json.enc -pass env:TRIAL_DATA_KEY
           test -s /tmp/city-readonly/selected-cases.json.enc
-      - name: Encrypted selected case evidence only
+      - name: Encrypted own day evidence only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: encrypted-nov22-case-matches
+          name: encrypted-nov22-day-records
           path: /tmp/city-readonly/selected-cases.json.enc
           if-no-files-found: error
           retention-days: 1

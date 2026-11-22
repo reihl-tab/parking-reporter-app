@@ -1,14 +1,11 @@
 """Require the exact reviewed branch bytes, no municipal calls."""
 import os
 import re
-from datetime import date, datetime, timezone
-from zoneinfo import ZoneInfo
+from case_readonly_20261122 import assert_read_day
 from submission_branch import github_read
 
-def verify(env, read=github_read, today=None):
-    today = today or datetime.now(timezone.utc).astimezone(ZoneInfo('Asia/Jerusalem')).date()
-    if today != date(2026, 11, 22):
-        raise ValueError('fixed-day read authority expired')
+def verify(env, read=github_read, now=None):
+    assert_read_day(now)
     sha=env.get('READ_SOURCE_SHA','')
     if not re.fullmatch('[0-9a-f]{40}',sha) or sha!=env.get('GITHUB_SHA'):
         raise ValueError('source SHA refused')
