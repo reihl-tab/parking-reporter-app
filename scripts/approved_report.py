@@ -1,0 +1,150 @@
+"""Approved report data, independent of municipal category numbers. No implicit authority."""
+import copy
+import hashlib
+import json
+import re
+import stat
+import zipfile
+from pathlib import Path
+
+from live_batch_input import need, no_duplicates
+from supervised_api_trial import attachable_receipt
+
+MAX_PACKAGE = 64 * 1024 * 1024
+MAX_JSON = 65536
+MAX_ORIGINAL = 25 * 1024 * 1024
+MAX_OUTGOING = 1100000
+HASH = re.compile(r'[0-9a-f]{64}')
+BASE_FIELDS = {'reportId', 'text', 'subjectCode', 'streetCode', 'streetName',
+               'houseNumber', 'locationDescription', 'coordinateX', 'coordinateY', 'photos'}
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+
+
+def validate_report(report):
+    need(isinstance(report, dict) and BASE_FIELDS <= report.keys() <= BASE_FIELDS | {'plate', 'plateClass'},
+         'approved report fields invalid')
+    for key in ('reportId', 'text', 'subjectCode', 'streetCode', 'streetName', 'houseNumber', 'locationDescription'):
+        need(isinstance(report[key], str), 'approved report text field invalid')
+    need(0 < len(report['reportId']) <= 200 and 0 < len(report['text'].strip()) <= 10000,
+         'approved report identity or wording invalid')
+    # A known category is data. There is deliberately no category allowlist or catalog-fetch gate.
+    need(re.fullmatch(r'[0-9]{1,12}', report['subjectCode']) is not None, 'category number invalid')
+    need(report['streetCode'] == '' or re.fullmatch(r'[0-9]{1,12}', report['streetCode']) is not None,
+         'street number invalid')
+    need(0 < len(report['locationDescription'].strip()) <= 1000, 'approved location description required')
+    for key, lower, upper in [('coordinateX', 200000, 240000), ('coordinateY', 610000, 650000)]:
+        need(type(report[key]) is int and lower <= report[key] <= upper, 'approved coordinates invalid')
+    if 'plate' in report:
+        need(report['plate'] is None or isinstance(report['plate'], str), 'vehicle identity invalid')
+    if 'plateClass' in report:
+        need(isinstance(report['plateClass'], str) and report['plateClass'] in {'regular', 'police', 'cd', 'cc'},
+             'vehicle identity class invalid')
+        need(bool(report.get('plate')), 'vehicle class without identity')
+    photos = report['photos']
+    need(isinstance(photos, list) and bool(photos), 'approved photos missing')
+    hashes = set()
+    for i, photo in enumerate(photos, 1):
+        need(isinstance(photo, dict) and set(photo) == {'path', 'sha256'}, 'approved photo fields invalid')
+        need(photo['path'] == f'photos/approved-{i}.jpg', 'approved photo path invalid')
+        need(isinstance(photo['sha256'], str) and HASH.fullmatch(photo['sha256']) is not None,
+             'approved photo digest invalid')
+        need(photo['sha256'] not in hashes, 'duplicate outgoing photo')
+        hashes.add(photo['sha256'])
+    canonical(report)
+
+
+def validate_package(path, pin):
+    path = Path(path)
+    need(0 < path.stat().st_size <= MAX_PACKAGE, 'approved package size invalid')
+    with zipfile.ZipFile(path) as archive:
+        entries = archive.infolist()
+        need(len({e.filename for e in entries}) == len(entries), 'duplicate archive names')
+        need(sum(e.file_size for e in entries) <= MAX_PACKAGE, 'expanded package too large')
+        for entry in entries:
+            need(not entry.is_dir() and not entry.flag_bits & 1 and
+                 stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG) and
+                 entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) and entry.file_size > 0,
+                 'archive entry invalid')
+        indexes = {e.filename: e for e in entries}
+        need('trial.json' in indexes and indexes['trial.json'].file_size <= MAX_JSON, 'approved JSON missing or too large')
+        raw = archive.read('trial.json')
+        need(hashlib.sha256(raw).hexdigest() == pin['trialSha256'], 'approved JSON digest mismatch')
+        manifest = json.loads(raw, object_pairs_hook=no_duplicates,
+            parse_constant=lambda _: (_ for _ in ()).throw(ValueError('nonfinite approved JSON')))
+        need(isinstance(manifest, dict) and set(manifest) == {'schemaVersion', 'report', 'originals'} and
+             type(manifest['schemaVersion']) is int and manifest['schemaVersion'] == 1, 'approved schema invalid')
+        report, originals = manifest['report'], manifest['originals']
+        validate_report(report)
+        need(isinstance(originals, list) and len(originals) == len(report['photos']), 'original/photo pairing invalid')
+        expected = {'trial.json'}
+        original_hashes = set()
+        outgoing = {}
+        for i, (original, photo) in enumerate(zip(originals, report['photos']), 1):
+            need(isinstance(original, dict) and set(original) == {'path', 'sha256'} and
+                 original['path'] == f'originals/photo-{i}.jpg' and
+                 isinstance(original['sha256'], str) and HASH.fullmatch(original['sha256']) is not None,
+                 'original identity invalid')
+            need(original['sha256'] not in original_hashes, 'duplicate original photo')
+            original_hashes.add(original['sha256'])
+            for identity, limit in [(original, MAX_ORIGINAL), (photo, MAX_OUTGOING)]:
+                name = identity['path']; expected.add(name)
+                need(name in indexes and indexes[name].file_size <= limit, 'approved image missing or too large')
+                data = archive.read(name)
+                need(data.startswith(b'\xff\xd8') and hashlib.sha256(data).hexdigest() == identity['sha256'],
+                     'approved image bytes mismatch')
+                if identity is photo:
+                    outgoing[name] = data
+        need(set(indexes) == expected, 'unexpected private package content')
+        # Existing dispatch pins identify the leading photo; the JSON digest binds EVERY pair.
+        need(originals[0]['sha256'] == pin['originalSha256'] and
+             report['photos'][0]['sha256'] == pin['outgoingSha256'], 'leading photo dispatch binding mismatch')
+    return manifest, outgoing
+
+
+def execute(manifest, claim_factory, api, guard, run_id):
+    """Reserve every original before contact/create. Unknown effects never auto-resume."""
+    manifest = copy.deepcopy(manifest)
+    need(isinstance(manifest, dict) and set(manifest) == {'schemaVersion', 'report', 'originals'} and
+         type(manifest['schemaVersion']) is int and manifest['schemaVersion'] == 1, 'approved schema invalid')
+    report = manifest['report']
+    validate_report(report)
+    originals = manifest['originals']
+    need(isinstance(originals, list) and len(originals) == len(report['photos']), 'original/photo pairing invalid')
+    for index, original in enumerate(originals, 1):
+        need(isinstance(original, dict) and set(original) == {'path', 'sha256'} and
+             original['path'] == f'originals/photo-{index}.jpg' and isinstance(original['sha256'], str) and
+             HASH.fullmatch(original['sha256']) is not None, 'original identity invalid')
+    need(len({o['sha256'] for o in originals}) == len(originals), 'duplicate original photo')
+    frozen = canonical(manifest)
+    need(len(frozen.encode()) <= MAX_JSON, 'approved manifest too large')
+    guard()
+    api.preflight([copy.deepcopy(report)])
+    need(canonical(manifest) == frozen, 'approved input changed during preflight')
+    claims = [claim_factory(o['sha256']) for o in manifest['originals']]
+    need(len(claims) == len(report['photos']) and bool(claims), 'original claims missing')
+    record = dict(schemaVersion=1, manifest=manifest, runId=run_id, state='reserved',
+                  noReplay=True, photos=[dict(sha256=p['sha256'], state='pending') for p in report['photos']])
+
+    def save():
+        need(canonical(manifest) == frozen, 'approved input changed')
+        for claim in claims:
+            claim.save(copy.deepcopy(record))
+
+    save()  # All create-only original reservations must acknowledge before any municipal write.
+    record['state'] = 'creating'; save(); guard()
+    case = api.create(copy.deepcopy(report))
+    need(attachable_receipt(case), 'municipal create receipt uncertain')
+    record.update(case=copy.deepcopy(case), municipalCreateAccepted=True, state='created', photosAttached=False)
+    save()
+    for index, photo in enumerate(report['photos']):
+        record['state'] = 'attaching'; record['photos'][index]['state'] = 'attaching'
+        save(); guard()
+        need(api.attach(copy.deepcopy(case), copy.deepcopy(report), copy.deepcopy(photo)) is True,
+             'municipal attachment uncertain')
+        record['photos'][index]['state'] = 'attached'; save()
+    record.update(state='complete', photosAttached=True)
+    save()
+    return copy.deepcopy(record)

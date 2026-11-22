@@ -47,6 +47,15 @@ class SourceTest(unittest.TestCase):
             with self.assertRaises(ValueError):self.guard(dict(env,SUBMISSION_CONFIRM=wrong))
             with self.assertRaises(ValueError):s.bridge_mode(wrong)
 
+    def test_general_confirmation_keeps_source_and_identity_guards(self):
+        env=dict(self.env,SUBMISSION_CONFIRM='FILE_ONE_APPROVED_REPORT')
+        self.assertEqual(self.guard(env)['originalSha256'],'b'*64)
+        self.assertEqual(s.bridge_mode(env['SUBMISSION_CONFIRM']),'APPROVED_REPORT_ONCE')
+        for change in [dict(GITHUB_ACTOR_ID='other'),dict(GITHUB_RUN_ATTEMPT='2'),
+                       dict(TRIAL_OTHER_WRITERS_FENCED='NO'),dict(APPROVED_ORIGINAL_SHA256='a'*64)]:
+            with self.assertRaises(ValueError):self.guard(dict(env,**change))
+        with self.assertRaises(ValueError):self.guard(env,checks=self.checks[:-1])
+
     def test_bicycle_confirmation_keeps_all_source_boundaries(self):
         env=dict(self.env,SUBMISSION_CONFIRM='FILE_ONE_APPROVED_ABANDONED_BICYCLE')
         self.assertEqual(self.guard(env)['originalSha256'],'b'*64)

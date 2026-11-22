@@ -66,6 +66,21 @@ attachment. The original-hash claim and accepted receipt are durable before
 attachment. A refusal or uncertain result stops, with no automatic retry,
 resume, fallback, claim reset or second case.
 
+## General approved report (`FILE_ONE_APPROVED_REPORT`)
+
+One approved report with a known numeric category and one or more photos.
+The category number is data: there is no per-category allowlist and no live
+catalogue fetch before the write. Wording, location text (a blank house number
+is allowed with an exact approved location description and ITM coordinates),
+street and every photo are bound by the exact package digest. The first photo
+digest is the public `submission/<prefix>` input as before. There is no fixed
+photo-count cap; the existing per-file, decoded-image and archive bounds stay.
+Every original-hash claim is reserved before any contact or case write, each
+attachment burns its intent before AddFile, and a refusal or uncertain result
+stops with no retry, replay or second case. The older modes are unchanged.
+Several approved cases are still dispatched one at a time, each with its own
+case identity and receipt.
+
 ## End of a submission
 
 The assistant that dispatches owns monitoring and branch deletion. Read the
