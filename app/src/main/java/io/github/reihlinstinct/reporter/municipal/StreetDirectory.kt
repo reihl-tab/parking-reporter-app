@@ -219,7 +219,24 @@ class StreetDirectory private constructor(
         // One documented alias, not fuzzy matching. The same property is named both ways
         // on pages1/2/4 of government plan101-0838219:
         // https://apps.land.gov.il/IturTabotData/takanonim/jerus/1053253.pdf
-        private val VERIFIED_STREET_ALIASES = mapOf("הרב ברלין" to "הרב חיים ברלין")
+        // Municipal street names are bundled data, not translated UI text. A classpath
+        // resource keeps the pure-JVM loader and the Android app on the same bytes.
+        private val VERIFIED_STREET_ALIASES: Map<String, String> by lazy {
+            val resource = StreetDirectory::class.java.getResourceAsStream(
+                "/municipal/verified-street-aliases.json",
+            ) ?: throw MunicipalInputException("Verified street alias data is unavailable.")
+            val json = resource.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val data = PythonJson.loads(json) as? Map<*, *>
+                ?: throw MunicipalInputException("Unsupported verified street alias data.")
+            data.entries.associate { entry ->
+                val alias = entry.key as? String
+                val canonical = entry.value as? String
+                if (alias.isNullOrBlank() || canonical.isNullOrBlank()) {
+                    throw MunicipalInputException("Unsupported verified street alias data.")
+                }
+                alias to canonical
+            }
+        }
 
         private val HEBREW_FINALS = mapOf('ך' to 'כ', 'ם' to 'מ', 'ן' to 'נ', 'ף' to 'פ', 'ץ' to 'צ')
 

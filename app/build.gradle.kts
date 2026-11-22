@@ -168,6 +168,7 @@ tasks.register("writeBatchBridgeClasspath") {
             layout.buildDirectory.dir("intermediates/built_in_kotlinc/debugUnitTest/classes").get().asFile,
             layout.buildDirectory.dir("intermediates/javac/debug/compileDebugJavaWithJavac/classes").get().asFile,
             layout.buildDirectory.dir("batch-bridge/photo-classes").get().asFile,
+            file("src/main/resources"),
         )
         val deps = configurations.getByName("debugUnitTestRuntimeClasspath").files
         val output = layout.buildDirectory.file("batch-bridge/classpath.txt").get().asFile
