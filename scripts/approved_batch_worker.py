@@ -10,9 +10,11 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 
 from live_batch_input import need
+import source_diagnostics as diagnostics
 from submission_branch import REPOSITORY, REPOSITORY_ID, OWNER_ID, GOOD, REQUIRED_CHECKS, github_read, NoRedirect
 from approved_batch_package import validate, stage_photos
 from approved_batch_history import reconcile
@@ -41,7 +43,13 @@ def pin_inputs(env, now=None):
     need(re.fullmatch('[0-9a-f]{64}', env.get('BATCH_APPROVED_OUTER_SHA256', '')), 'batch outer pin refused')
 
 
-def source_guard(env, read=github_read):
+def source_guard(env, read=github_read, wait=0, sleep=None):
+    """`wait` bounds a re-read of the whole guard while ONLY unfinished checks remain; 0 never waits."""
+    return diagnostics.guard_with_wait(lambda: _source_guard_once(env, read), wait,
+                                       sleep or time.sleep)
+
+
+def _source_guard_once(env, read):
     pin_inputs(env)
     need(read('/git/ref/heads/main', env)['object']['sha'] == env['GITHUB_SHA'],
          'batch source is not exact current main')
@@ -50,8 +58,7 @@ def source_guard(env, read=github_read):
     need(checks.get('total_count') == len(rows) and 0 < len(rows) <= 100, 'batch main checks incomplete')
     rows = [r for r in rows if r.get('name') not in {'batch-source', 'submit-batch'}]
     need(REQUIRED_CHECKS <= {r.get('name') for r in rows}, 'batch technical checks missing')
-    need(all(r.get('status') == 'completed' and r.get('conclusion') in GOOD for r in rows),
-         'batch main technical CI not green')
+    diagnostics.check_green(rows, 'batch main technical CI not green')
 
 
 def private_heads(env):
@@ -171,15 +178,19 @@ def main():
     env = os.environ
     if sys.argv[1:] == ['--source-only']:
         try:
-            source_guard(env); print('APPROVED_BATCH_SOURCE_VERIFIED'); return 0
-        except BaseException:
-            print('APPROVED_BATCH_SOURCE_REFUSED'); return 1
+            source_guard(env, wait=diagnostics.wait_from_env(env, 90)); print('APPROVED_BATCH_SOURCE_VERIFIED'); return 0
+        except BaseException as error:
+            print('APPROVED_BATCH_SOURCE_REFUSED ' + diagnostics.reason(error)); return 1
     root = Path('/tmp/approved-case-batch')
     adapter = None
     try:
         need(not sys.argv[1:], 'batch arguments refused')
         need(env.get('APPROVED_BATCH_ROUTE_ENABLED') == 'APPROVED_BATCH_V1', 'batch route not activated')
-        source_guard(env)
+        try:
+            source_guard(env, wait=diagnostics.wait_from_env(env, 90))
+        except BaseException as error:
+            print('APPROVED_BATCH_SOURCE_REFUSED ' + diagnostics.reason(error))
+            raise
         child = take_bridge_identity(env)  # Before OpenSSL/Git: identity is JVM-only.
         os.umask(0o077); root.mkdir(mode=0o700, exist_ok=False)
         from fetch_live_batch import stage
