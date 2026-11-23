@@ -204,7 +204,7 @@ class AppShellMultiPhotoDeviceTest {
 
     /** Navigate the real exit contract, including an unsaved-edits confirmation if shown. */
     private fun leaveReviewAndShowOwnedReport(): String {
-        compose.onNodeWithText("חזור").performClick()
+        compose.onNodeWithText("חזור").performScrollTo().performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("הדיווחים שלי").fetchSemanticsNodes().isNotEmpty() ||
                 compose.onAllNodesWithText("בטל שינויים וחזור").fetchSemanticsNodes().isNotEmpty()
