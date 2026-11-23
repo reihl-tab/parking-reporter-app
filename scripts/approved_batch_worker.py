@@ -173,7 +173,7 @@ def history_snapshot(root, env, heads, photo_oids):
 
 
 def run_general_preserving_receipts(root, manifests, adapter, claim_factory, reconcile, guard,
-                                    run_id, password):
+                                    run_id, password, groups=None):
     """General route: every COMPLETED receipt is persisted even when a later case stops the batch.
 
     The uncertain case is never written here; its primary claim keeps it for reconcile. The
@@ -183,7 +183,7 @@ def run_general_preserving_receipts(root, manifests, adapter, claim_factory, rec
     done = []
     try:
         general_batch.run_batch(manifests, api=adapter, claim_factory=claim_factory,
-                                reconcile=reconcile, guard=guard, run_id=run_id, results=done)
+                                reconcile=reconcile, guard=guard, run_id=run_id, results=done, groups=groups)
     finally:
         # Completed receipts survive a later stop; claims keep the uncertain case.
         (Path(root)/'result.json.enc').write_bytes(encrypt_record({'reports': done}, password))
@@ -217,8 +217,8 @@ def main():
         if general:
             # General route: any known numeric category, one or more photos per case.
             import approved_report_batch as general_batch
-            manifests, outgoing, trials, photo_oids = general_batch.validate_batch_package(root/'input.zip')
-            general_batch.stage_photos(root, manifests, outgoing)
+            manifests, outgoing, trials, photo_oids, groups = general_batch.validate_batch_package(root/'input.zip')
+            general_batch.stage_photos(root, manifests, outgoing, groups=groups)
         else:
             cases, trials, photos, photo_oids = validate(root/'input.zip')
             stage_photos(root, trials, photos)
@@ -251,7 +251,7 @@ def main():
             claims = lambda original: PrivateTrialClaim(original,env['BATCH_PRIVATE_CONTENTS_TOKEN'],password)
             if general:
                 run_general_preserving_receipts(root, manifests, adapter, claims,
-                                                reconcile_current, guard, env['GITHUB_RUN_ID'], password)
+                                                reconcile_current, guard, env['GITHUB_RUN_ID'], password, groups=groups)
             else:
                 results = run(cases, api=adapter, claim_factory=claims,
                               reconcile=reconcile_current, guard=guard, run_id=env['GITHUB_RUN_ID'])

@@ -264,4 +264,30 @@ class PrebridgeDiagnosticsTest(unittest.TestCase):
         source.assert_called_once_with(); routes.assert_called_once_with()
 
 
+class SharedWorkerIntegrationTest(unittest.TestCase):
+    def test_worker_passes_validated_groups_through_staging_and_execution(self):
+        source=Path(w.__file__).read_text()
+        self.assertIn('manifests, outgoing, trials, photo_oids, groups = general_batch.validate_batch_package', source)
+        self.assertIn('general_batch.stage_photos(root, manifests, outgoing, groups=groups)', source)
+        self.assertIn("reconcile_current, guard, env['GITHUB_RUN_ID'], password, groups=groups)", source)
+        workflow=(Path(w.__file__).resolve().parents[1]/'.github/workflows/api-bridge.yml').read_text()
+        self.assertIn("'scripts/shared_original_claim.py'", workflow)
+
+    def test_worker_preserves_first_shared_receipt_and_uncertain_second(self):
+        import tempfile
+        import test_approved_report_batch as tb
+        import approved_report_batch as batch
+        password=b'synthetic-test-password'
+        ports=tb.Ports(fail_create_at=2)
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                w.run_general_preserving_receipts(Path(directory), [c[0] for c in tb.shared_batch()], ports, ports.claim,
+                    ports.reconcile, ports.guard, 'synthetic-run', password, groups=tb.shared_groups())
+            receipt=ReceiptPreservationTest().decrypt((Path(directory)/'result.json.enc').read_bytes(),password)
+        self.assertEqual(len(receipt['reports']),1)
+        self.assertEqual(receipt['reports'][0]['state'],'complete')
+        aggregate=ports.saved[tb.SHARED_SHA][-1]
+        self.assertEqual(aggregate['cases'][tb.shared_batch()[0][0]['report']['reportId']]['state'],'complete')
+        self.assertEqual(aggregate['cases'][tb.shared_batch()[1][0]['report']['reportId']]['state'],'creating')
+
 if __name__=='__main__':unittest.main()
