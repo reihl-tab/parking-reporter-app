@@ -1,7 +1,5 @@
 package io.github.reihlinstinct.reporter
 
-import android.graphics.Bitmap
-import android.graphics.Color
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -168,10 +166,11 @@ class AppShellMultiPhotoDeviceTest {
         Column(Modifier.fillMaxSize()) {
             Button(onClick = {
                 val file = File(context.cacheDir, "synthetic-capture-${UUID.randomUUID()}.jpg")
-                val bmp = Bitmap.createBitmap(48, 32, Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(Color.DKGRAY)
-                bmp.setPixel(2, 2, Color.WHITE)
-                FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                // The shutter source is unique to this test lifecycle too, not a fixed bitmap.
+                val shutterUri = fixture("camera")
+                requireNotNull(context.contentResolver.openInputStream(shutterUri)).use { input ->
+                    FileOutputStream(file).use { output -> input.copyTo(output) }
+                }
                 cameraFile = file
                 onCaptured(file)
             }, modifier = Modifier.testTag("synthetic-shutter")) { Text("synthetic shutter") }
