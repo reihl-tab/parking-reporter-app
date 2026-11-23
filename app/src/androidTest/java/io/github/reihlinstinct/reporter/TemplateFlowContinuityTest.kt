@@ -45,7 +45,7 @@ class TemplateFlowContinuityTest {
     private fun expectedRequest(tag: String): String = DescriptionTemplates.join(
         DescriptionTemplates.render(requireNotNull(BuiltInTemplates.byTag(tag)), TemplateFacts()))
 
-    @Test fun freshSelectionClearAndLanguageSwitchDoNotSilentlyRefillUntilCategoryChanges() {
+    @Test fun freshSelectionClearSurvivesLanguageSwitchAndNextCategoryRegenerates() {
         val topics = syntheticCityTopics()
         val sidewalk = topics.topics.single { it.code == "1145" }
         var active by mutableStateOf(english.code)
@@ -71,6 +71,7 @@ class TemplateFlowContinuityTest {
         editor(nextLabels).performScrollTo().assert(SemanticsMatcher.expectValue(
             androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("")))
         screenshot("template-flow-02-clear-language-remains-empty.png")
+        // Only the UI-language switch above is covered, not fact changes within the same category.
         // Selecting another category is a distinct trigger. Existing blank-text behavior regenerates
         // that category's request. This pins current behavior, not a new same-category auto-refill rule.
         choose(sidewalk.name, "1144")
