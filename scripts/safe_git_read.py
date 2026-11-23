@@ -3,6 +3,8 @@
 Never accepts a token in argv or a remote URL. The caller supplies a private
 credential-file path through the child environment. Failures have a fixed
 message: neither Git output nor subprocess exceptions cross this boundary.
+Success returns no data; this helper currently checks reachability/authentication only.
+Inherited GIT_* tracing variables are removed before the child starts.
 """
 import os
 from pathlib import Path
