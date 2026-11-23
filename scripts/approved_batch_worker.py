@@ -61,6 +61,21 @@ def _source_guard_once(env, read):
     diagnostics.check_green(rows, 'batch main technical CI not green')
 
 
+def prebridge_guard(source, routes):
+    """Diagnose only the pre-effect admission boundary. Never wait, retry or relax it."""
+    try:
+        source()
+    except BaseException as error:
+        print('APPROVED_BATCH_PREBRIDGE_SOURCE_REFUSED ' + diagnostics.reason(error))
+        raise
+    try:
+        routes()
+    except BaseException as error:
+        # VPN exception strings may contain private transport details.
+        print('APPROVED_BATCH_PREBRIDGE_ROUTE_REFUSED reason=ROUTE_CHECK_FAILED')
+        raise
+
+
 def private_heads(env):
     result = []
     for branch in ('main', '106-ledger'):
@@ -217,8 +232,7 @@ def main():
         from trial.l2tp import verify_municipal_routes
 
         def guard():
-            source_guard(env)
-            verify_municipal_routes()
+            prebridge_guard(lambda: source_guard(env), verify_municipal_routes)
 
         def reconcile_current(approved):
             # No prior claim has been created yet. Freshness is checked again
