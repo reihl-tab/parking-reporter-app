@@ -67,6 +67,8 @@ class SecretBoundaryTest(unittest.TestCase):
                 self.assertEqual(str(path), kwargs['env']['PUBLISH_CREDENTIAL_FILE'])
                 helper = Path(kwargs['env']['GIT_ASKPASS'])
                 self.assertTrue(helper.exists())
+                self.assertEqual(helper.parent, Path(kwargs['cwd']))
+                self.assertFalse((Path(kwargs['cwd']) / '.git').exists())
                 self.assertTrue(sentinel() not in helper.read_text(), 'Secret in askpass script')
                 raise subprocess.CalledProcessError(1, ['git', sentinel()], stderr=sentinel())
             self.failure_output(lambda: authenticated_git_read(
@@ -80,6 +82,7 @@ class SecretBoundaryTest(unittest.TestCase):
 
     def test_git_refuses_write_and_environment_override_flags(self):
         for arguments in [['push', 'https://github.com/reihlinstinct/synthetic.git'],
+                          ['fetch', 'https://github.com/reihlinstinct/synthetic.git'],
                           ['fetch', '--upload-pack=untrusted', 'https://github.com/reihlinstinct/synthetic.git']]:
             with self.assertRaises(GitOperationFailed):
                 authenticated_git_read(arguments, '/unused')

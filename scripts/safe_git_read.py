@@ -20,7 +20,7 @@ def authenticated_git_read(arguments, credential_file, *, run=subprocess.run):
     # reviewed caller and are not implied by this helper.
     if not isinstance(arguments, (list, tuple)) or not arguments:
         raise GitOperationFailed('Git read refused')
-    if arguments[0] not in {'fetch', 'ls-remote'}:
+    if arguments[0] != 'ls-remote':
         raise GitOperationFailed('Git read refused')
     allowed_remote = re.compile(r'https://github\.com/reihlinstinct/[A-Za-z0-9_.-]+(?:\.git)?\Z')
     if len(arguments) not in (2, 3) or not isinstance(arguments[1], str) or not allowed_remote.fullmatch(arguments[1]):
@@ -56,7 +56,7 @@ else:
         try:
             result = run(['git', '-c', 'credential.helper=', '-c', 'core.hooksPath=/dev/null', *arguments],
                          env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         timeout=120, check=False)
+                         cwd=temp, timeout=120, check=False)
             if result.returncode:
                 raise GitOperationFailed('Authenticated Git read failed')
         except Exception:
