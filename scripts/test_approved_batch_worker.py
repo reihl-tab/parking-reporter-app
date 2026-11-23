@@ -231,6 +231,38 @@ class HistoryReadinessTest(unittest.TestCase):
 
 
 
+class PrebridgeDiagnosticsTest(unittest.TestCase):
+    def test_pending_source_is_identified_without_routes_or_retry(self):
+        import contextlib, io
+        from unittest.mock import Mock
+        error = w.diagnostics.SourcePending('synthetic secret must not appear')
+        error.token, error.detail = 'CHECKS_PENDING', 'pending=1 names=gate'
+        source, routes = Mock(side_effect=error), Mock()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(w.diagnostics.SourcePending):
+            w.admission_guard(source, routes)
+        self.assertEqual(output.getvalue(), 'APPROVED_BATCH_GUARD_SOURCE_REFUSED reason=CHECKS_PENDING pending=1 names=gate\n')
+        source.assert_called_once_with(); routes.assert_not_called()
+
+    def test_route_exception_is_private_and_propagates_without_retry(self):
+        import contextlib, io
+        from unittest.mock import Mock
+        source, routes = Mock(), Mock(side_effect=RuntimeError('synthetic transport secret'))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(RuntimeError):
+            w.admission_guard(source, routes)
+        self.assertEqual(output.getvalue(), 'APPROVED_BATCH_GUARD_ROUTE_REFUSED reason=ROUTE_CHECK_FAILED\n')
+        source.assert_called_once_with(); routes.assert_called_once_with()
+
+    def test_success_keeps_both_checks_and_no_output(self):
+        import contextlib, io
+        from unittest.mock import Mock
+        source, routes = Mock(), Mock()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output): w.admission_guard(source, routes)
+        self.assertEqual(output.getvalue(), '')
+        source.assert_called_once_with(); routes.assert_called_once_with()
+
 
 class SharedWorkerIntegrationTest(unittest.TestCase):
     def test_worker_passes_validated_groups_through_staging_and_execution(self):
