@@ -127,7 +127,9 @@ fun AppShell(
     }
     var records by remember { mutableStateOf<List<ReportRecord>>(emptyList()) }
     var saving by remember { mutableStateOf(false) }
-    suspend fun reload() { records = withContext(Dispatchers.IO) { database.reports().all() } }
+    suspend fun reload() = withContext(Dispatchers.Main) {
+        records = withContext(Dispatchers.IO) { database.reports().all() }
+    }
     LaunchedEffect(Unit) {
         reload()
         // A copy whose import never finished (rotation or process kill while
@@ -705,12 +707,14 @@ fun AppShell(
             // Sent reports show the identifier saved with the submission (case number, else WebCaseIdInCRM).
             var sent by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
             LaunchedEffect(records) {
-                sent = withContext(Dispatchers.IO) {
-                    records.mapNotNull { record ->
-                        try {
-                            FileSubmissionStateStore.forReport(File(context.noBackupFilesDir, "submissions"), record.stableId).read()
-                                ?.let { historyIdentifier(it) }?.let { record.stableId to it }
-                        } catch (_: Exception) { null }
+                withContext(Dispatchers.Main) {
+                    sent = withContext(Dispatchers.IO) {
+                        records.mapNotNull { record ->
+                            try {
+                                FileSubmissionStateStore.forReport(File(context.noBackupFilesDir, "submissions"), record.stableId).read()
+                                    ?.let { historyIdentifier(it) }?.let { record.stableId to it }
+                            } catch (_: Exception) { null }
+                        }
                     }
                 }
             }
@@ -731,28 +735,34 @@ fun AppShell(
         "sentDetail" -> sentDetail?.let { SentReportDetailScreen(it, onBack = { page = "reports" }) }
         "submitted" -> SubmittedScreen(submittedReceipt, onDone = { submittedReceipt = null; page = "reports" })
         "review" -> draft?.let { value ->
+            // Issue #646: pin the producer across IO return, as in #382. A Main-only
+            // setter after an unpinned return is too late for test-clock notifications.
             val preview by produceState<Pair<io.github.reihlinstinct.reporter.evidence.OutgoingImage, androidx.compose.ui.graphics.ImageBitmap>?>(null, original) {
-                this.value = withContext(Dispatchers.IO) {
-                    try {
-                        original?.let { file ->
-                            val outgoing = io.github.reihlinstinct.reporter.evidence.OutgoingEvidence.prepare(file)
-                            BitmapFactory.decodeByteArray(outgoing.jpeg, 0, outgoing.jpeg.size)
-                                ?.asImageBitmap()?.let { outgoing to it }
-                        }
-                    } catch (_: Exception) { null }
+                withContext(Dispatchers.Main) {
+                    this.value = withContext(Dispatchers.IO) {
+                        try {
+                            original?.let { file ->
+                                val outgoing = io.github.reihlinstinct.reporter.evidence.OutgoingEvidence.prepare(file)
+                                BitmapFactory.decodeByteArray(outgoing.jpeg, 0, outgoing.jpeg.size)
+                                    ?.asImageBitmap()?.let { outgoing to it }
+                            }
+                        } catch (_: Exception) { null }
+                    }
                 }
             }
             // The outgoing derivative of EVERY added photo, made by the same OutgoingEvidence as the primary preview.
             // A photo whose derivative fails stays listed as unavailable (null); it is never dropped.
             val shownExtras = value.extraPhotos
             val extraPreviews by produceState<Map<String, Pair<androidx.compose.ui.graphics.ImageBitmap, String>?>>(emptyMap(), shownExtras.map { it.evidence.stableId }) {
-                this.value = withContext(Dispatchers.IO) {
-                    shownExtras.associate { photo ->
-                        photo.evidence.stableId to try {
-                            val out = io.github.reihlinstinct.reporter.evidence.OutgoingEvidence.prepare(File(context.noBackupFilesDir, photo.relativePath))
-                            if (out.originalHash != photo.evidence.originalSha256) null
-                            else BitmapFactory.decodeByteArray(out.jpeg, 0, out.jpeg.size)?.asImageBitmap()?.let { it to out.hash }
-                        } catch (_: Exception) { null }
+                withContext(Dispatchers.Main) {
+                    this.value = withContext(Dispatchers.IO) {
+                        shownExtras.associate { photo ->
+                            photo.evidence.stableId to try {
+                                val out = io.github.reihlinstinct.reporter.evidence.OutgoingEvidence.prepare(File(context.noBackupFilesDir, photo.relativePath))
+                                if (out.originalHash != photo.evidence.originalSha256) null
+                                else BitmapFactory.decodeByteArray(out.jpeg, 0, out.jpeg.size)?.asImageBitmap()?.let { it to out.hash }
+                            } catch (_: Exception) { null }
+                        }
                     }
                 }
             }
@@ -813,14 +823,19 @@ fun AppShell(
             var addressLoading by remember { mutableStateOf(true) }
             var addressIndexReady by remember { mutableStateOf(false) }
             LaunchedEffect(value.evidence.stableId) {
-                addressLoading = true
-                addressIndexReady = withContext(Dispatchers.IO) {
-                    runCatching {
-                        if (streetDirectoryLoader != null) streetsDirectory = streetDirectoryLoader.invoke()
-                        else onlineAddresses.prepare()
-                    }.isSuccess
+                withContext(Dispatchers.Main) {
+                    addressLoading = true
+                    // The loader returns data only; even injected-directory publication stays on Main.
+                    val loaded = withContext(Dispatchers.IO) {
+                        runCatching {
+                            if (streetDirectoryLoader != null) streetDirectoryLoader.invoke()
+                            else { onlineAddresses.prepare(); null }
+                        }
+                    }
+                    loaded.getOrNull()?.let { streetsDirectory = it }
+                    addressIndexReady = loaded.isSuccess
+                    addressLoading = false
                 }
-                addressLoading = false
             }
             val readyDirectory = streetsDirectory.takeUnless { addressLoading }
             val addressReady = !addressLoading && addressIndexReady
