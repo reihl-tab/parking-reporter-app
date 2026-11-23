@@ -201,6 +201,18 @@ class AppShellMultiPhotoDeviceTest {
         compose.waitUntil(30_000) { compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    /** Review Back returns HOME, not Reports. Open the owned ledger row by its actual state. */
+    private fun showOwnedSavedReport(): String {
+        compose.onNodeWithText("הדיווחים שלי").performClick()
+        val db = ReportDatabase.open(context, "report-ledger.db")
+        val record = try {
+            requireNotNull(runBlocking { db.reports().findPhoto(hashOf(primaryUri)) })
+        } finally { db.close() }
+        val label = (if (record.reviewedDigest == null) "פתח טיוטה " else "פתח דיווח ") + record.stableId.take(8)
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        return label
+    }
+
     /** Taps the real gallery button, then delivers the picker result through the seam. */
     private fun tapGalleryAndDeliver(uris: List<Uri>) {
         compose.onNodeWithText("הוסף תמונות מהגלריה").performScrollTo().performClick()
@@ -257,8 +269,7 @@ class AppShellMultiPhotoDeviceTest {
                 address = "רחוב בדיקה 1", capturedAtIso = "2026-01-01T12:00:00+02:00",
                 latitude = "31.77", longitude = "35.2137", categoryLabel = "חניה על המדרכה"))
             compose.onNodeWithText("חזור").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("פתח טיוטה", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("פתח טיוטה", substring = true).performClick()
+            compose.onNodeWithText(showOwnedSavedReport()).performClick()
             compose.waitUntil(15_000) { compose.onAllNodesWithText("תמונות בפנייה 2/5").fetchSemanticsNodes().isNotEmpty() }
         } finally {
             cleanOwnedState(primaryUri, redUri, greenUri, yellowUri)
@@ -333,7 +344,7 @@ class AppShellMultiPhotoDeviceTest {
                 address = "רחוב בדיקה 1", capturedAtIso = "2026-01-01T12:00:00+02:00",
                 latitude = "31.77", longitude = "35.2137", categoryLabel = "חניה על המדרכה"))
             compose.onNodeWithText("חזור").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("פתח טיוטה", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            showOwnedSavedReport()
             // A second share opens a NEW draft; the gallery tap binds the picker to IT.
             compose.runOnIdle { signal.value = EntrySignal(2, EntryIntents.Request.SharedPhoto(secondUri.toString())) }
             compose.waitUntil(30_000) { compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty() }
@@ -341,8 +352,7 @@ class AppShellMultiPhotoDeviceTest {
             val deliver = requireNotNull(pickDelivery) { "gallery tap did not reach the picker seam" }
             // Switch records BEFORE the picker answers: back to home, reopen the saved draft.
             compose.onNodeWithText("חזור").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodesWithText("פתח טיוטה", substring = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("פתח טיוטה", substring = true).performClick()
+            compose.onNodeWithText(showOwnedSavedReport()).performClick()
             compose.waitUntil(15_000) { compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty() }
             compose.runOnIdle { deliver(listOf(redUri)) }
             // The result lands on the record it was launched for, which is no longer open:
