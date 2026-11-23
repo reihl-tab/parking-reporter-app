@@ -47,7 +47,8 @@ import org.junit.Test
  * delivers the same result the picker would, through the same recipient-bound
  * result path) and the CameraX capture surface (a synthetic shutter/cancel in
  * place of CaptureScreen; the append, permission, claim and temp-delete
- * wiring around it is the shell's own). CameraAppendE2eTest still owns the
+ * wiring around it is the shell's own). Picker Activity recreation is NOT tested;
+ * pending recipient persistence needs separate qualification. CameraAppendE2eTest still owns the
  * real-camera run on devices that have one; these tests never skip for a
  * missing camera.
  *
@@ -131,6 +132,14 @@ class AppShellMultiPhotoDeviceTest {
         // A shutter temp the shell never claimed (early failure) is ours too.
         cameraFile?.delete()
         cameraFile = null
+        // Delete only this lifecycle's provider cache family, including the shutter fixture.
+        for (name in listOf("primary", "second", "red", "green", "yellow", "magenta", "cyan", "camera")) {
+            val path = requireNotNull(fixture(name).path)
+            val key = MessageDigest.getInstance("SHA-256").digest(path.toByteArray(Charsets.UTF_8))
+                .take(8).joinToString("") { "%02x".format(it) }
+            File(context.cacheDir, "testshare-unique-$key.jpg").delete()
+            File(context.cacheDir, "testshare-unique-$key.jpg.tmp").delete()
+        }
     }
 
     /** Synthetic directory injected in memory; never edits an installed file. */
