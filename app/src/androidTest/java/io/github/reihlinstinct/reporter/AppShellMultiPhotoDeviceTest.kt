@@ -201,16 +201,31 @@ class AppShellMultiPhotoDeviceTest {
         compose.waitUntil(30_000) { compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    /** Review Back returns HOME, not Reports. Open the owned ledger row by its actual state. */
-    private fun showOwnedSavedReport(): String {
+    /** Navigate the real exit contract, including an unsaved-edits confirmation if shown. */
+    private fun leaveReviewAndShowOwnedReport(): String {
+        compose.onNodeWithText("חזור").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("הדיווחים שלי").fetchSemanticsNodes().isNotEmpty() ||
+                compose.onAllNodesWithText("בטל שינויים וחזור").fetchSemanticsNodes().isNotEmpty()
+        }
+        // Discard only in-memory changes. The test already saved the owned row;
+        // the production dialog explicitly preserves that saved row.
+        if (compose.onAllNodesWithText("בטל שינויים וחזור").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithText("בטל שינויים וחזור").performClick()
+        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("הדיווחים שלי").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("הדיווחים שלי").performClick()
         val db = ReportDatabase.open(context, "report-ledger.db")
         val record = try {
             requireNotNull(runBlocking { db.reports().findPhoto(hashOf(primaryUri)) })
         } finally { db.close() }
-        val label = (if (record.reviewedDigest == null) "פתח טיוטה " else "פתח דיווח ") + record.stableId.take(8)
-        compose.waitUntil(10_000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
-        return label
+        // The reopen assertion pins the exact owned saved identity, not whether
+        // its record is displayed in the draft or ready section.
+        val labels = listOf("פתח טיוטה ", "פתח דיווח ").map { it + record.stableId.take(8) }
+        compose.waitUntil(10_000) {
+            labels.any { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+        }
+        return labels.single { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** Taps the real gallery button, then delivers the picker result through the seam. */
@@ -268,8 +283,7 @@ class AppShellMultiPhotoDeviceTest {
                 text = "רכב 1234567 חונה על המדרכה בתרחיש בדיקה סינתטי", plate = "1234567",
                 address = "רחוב בדיקה 1", capturedAtIso = "2026-01-01T12:00:00+02:00",
                 latitude = "31.77", longitude = "35.2137", categoryLabel = "חניה על המדרכה"))
-            compose.onNodeWithText("חזור").performClick()
-            compose.onNodeWithText(showOwnedSavedReport()).performClick()
+            compose.onNodeWithText(leaveReviewAndShowOwnedReport()).performScrollTo().performClick()
             compose.waitUntil(15_000) { compose.onAllNodesWithText("תמונות בפנייה 2/5").fetchSemanticsNodes().isNotEmpty() }
         } finally {
             cleanOwnedState(primaryUri, redUri, greenUri, yellowUri)
@@ -343,16 +357,14 @@ class AppShellMultiPhotoDeviceTest {
                 text = "רכב 1234567 חונה על המדרכה בתרחיש בדיקה סינתטי", plate = "1234567",
                 address = "רחוב בדיקה 1", capturedAtIso = "2026-01-01T12:00:00+02:00",
                 latitude = "31.77", longitude = "35.2137", categoryLabel = "חניה על המדרכה"))
-            compose.onNodeWithText("חזור").performClick()
-            showOwnedSavedReport()
+            leaveReviewAndShowOwnedReport()
             // A second share opens a NEW draft; the gallery tap binds the picker to IT.
             compose.runOnIdle { signal.value = EntrySignal(2, EntryIntents.Request.SharedPhoto(secondUri.toString())) }
             compose.waitUntil(30_000) { compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("הוסף תמונות מהגלריה").performScrollTo().performClick()
             val deliver = requireNotNull(pickDelivery) { "gallery tap did not reach the picker seam" }
             // Switch records BEFORE the picker answers: back to home, reopen the saved draft.
-            compose.onNodeWithText("חזור").performClick()
-            compose.onNodeWithText(showOwnedSavedReport()).performClick()
+            compose.onNodeWithText(leaveReviewAndShowOwnedReport()).performScrollTo().performClick()
             compose.waitUntil(15_000) { compose.onAllNodesWithText("תמונות בפנייה 1/5").fetchSemanticsNodes().isNotEmpty() }
             compose.runOnIdle { deliver(listOf(redUri)) }
             // The result lands on the record it was launched for, which is no longer open:
