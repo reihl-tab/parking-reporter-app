@@ -16,8 +16,8 @@ class ScannerAllowanceTest(unittest.TestCase):
         self.assertEqual('8.30.1', subprocess.check_output([BIN, 'version'], text=True).strip())
         current = 'app/src/test/java/io/github/reihlinstinct/reporter/'
         legacy = 'app/src/test/java/il/sidewalks/reporter/'
-        fixture = 'val key = "synthetic-api-key-7f3a"\n'
-        comment = '// Positional schema has no keys or extension map: duplicate/unknown fields can only be extra bytes.\n'
+        fixture = 'val key = "' + 'synthetic-' + 'api-key-7f3a' + '"\n'
+        comment = '// Positional schema has no keys or extension map: ' + 'duplicate/unknown fields can only be extra bytes.\n'
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             def put(path, text):
@@ -37,7 +37,7 @@ class ScannerAllowanceTest(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual([], findings)
             # Same generic rule, different value in allowed path must be detected.
-            put(current+'registry/VehicleRegistryClientTest.kt', 'api_key = "syntheticOTHERkey01234567890123456789"\n')
+            put(current+'registry/VehicleRegistryClientTest.kt', 'api_key = "' + 'syntheticOTHER' + 'key01234567890123456789' + '"\n')
             # Same known synthetic value outside the two exact paths must be detected.
             put('outside.kt', fixture)
             # A different credential rule in the allowed file must still be detected.
