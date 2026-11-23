@@ -78,6 +78,12 @@ fun AppShell(
     // including its file pin; a stub test never overwrites installed data.
     streetDirectoryLoader: (() -> StreetDirectory)? = null,
     registryLookup: RegistryLookup? = null,
+    // Test-only seams (AppShellMultiPhotoDeviceTest): production launches the
+    // system photo picker and the real CameraX screen. A device test delivers
+    // the picker result through the same recipient-bound result path and drives
+    // a synthetic capture surface; null keeps the real implementations.
+    pickAdditionalPhotos: (((List<Uri>) -> Unit) -> Unit)? = null,
+    captureScreen: (@Composable ((File) -> Unit, () -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -543,11 +549,14 @@ fun AppShell(
             } finally { saving = false }
         }
     }
-    val pickMore = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(
-        io.github.reihlinstinct.reporter.core.DraftPhotoSet.MAX_PHOTOS)) { uris ->
+    // One result path for the system picker and the test seam: the recipient
+    // bound at the tap is consumed here, never inside the picker launch.
+    val onPickedPhotos: (List<Uri>) -> Unit = { uris ->
         val recipient = pendingPhotoRecipient; pendingPhotoRecipient = null
         if (uris.isNotEmpty()) addPhotos(uris, recipientId = recipient)
     }
+    val pickMore = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(
+        io.github.reihlinstinct.reporter.core.DraftPhotoSet.MAX_PHOTOS), onPickedPhotos)
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importShared(uri)
     }
@@ -693,14 +702,21 @@ fun AppShell(
     ) { innerPadding ->
     Box(Modifier.padding(innerPadding)) {
     when (page) {
-        "camera" -> CaptureScreen(onCaptured = { file ->
-            if (appendCamera) {
-                appendCamera = false; page = "review"
-                val recipient = pendingPhotoRecipient; pendingPhotoRecipient = null
-                addPhotos(listOf(Uri.fromFile(file)), capturedTemp = file, recipientId = recipient)
+        "camera" -> {
+            // The append/permission wiring stays in this shell either way; only the
+            // capture surface is replaceable (the real CameraX screen by default).
+            val onCaptured: (File) -> Unit = { file ->
+                if (appendCamera) {
+                    appendCamera = false; page = "review"
+                    val recipient = pendingPhotoRecipient; pendingPhotoRecipient = null
+                    addPhotos(listOf(Uri.fromFile(file)), capturedTemp = file, recipientId = recipient)
+                }
+                else { val hint = pendingCategory; pendingCategory = null; startReview(file, categoryHint = hint) }
             }
-            else { val hint = pendingCategory; pendingCategory = null; startReview(file, categoryHint = hint) }
-        }, onCancel = { pendingCategory = null; pendingPhotoRecipient = null; page = if (appendCamera && draft != null) "review" else "home"; appendCamera = false })
+            val onCancel = { pendingCategory = null; pendingPhotoRecipient = null; page = if (appendCamera && draft != null) "review" else "home"; appendCamera = false }
+            if (captureScreen == null) CaptureScreen(onCaptured, onCancel)
+            else captureScreen(onCaptured, onCancel)
+        }
         "reports" -> {
             // Sent reports show the identifier saved with the submission (case number, else WebCaseIdInCRM).
             var sent by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -854,7 +870,8 @@ fun AppShell(
                 photoStrip = draft?.let { shownDraft -> {
                     PhotoStrip(shownDraft, saving, extraPreviews.mapValues { it.value?.first }, reviewedSet != null, onAdd = {
                         pendingPhotoRecipient = draft?.evidence?.stableId
-                        pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        if (pickAdditionalPhotos != null) pickAdditionalPhotos(onPickedPhotos)
+                        else pickMore.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }, onRemove = ::removePhoto, onCamera = {
                         // Bind at the person's tap, BEFORE requestCamera's asynchronous
                         // permission continuation: the open record can change while the
