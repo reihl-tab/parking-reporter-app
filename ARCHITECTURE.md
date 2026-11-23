@@ -48,7 +48,7 @@ flowchart TB
     state --> client --> city
 ```
 
-The drawing groups responsibilities, not every function call. `AppShell` owns capture/review navigation, Room reads/writes and the callback that constructs `SubmissionCoordinator`. `ReviewDraft` is a data model, not a persistence service. Street-directory resolution is local; only the separate optional geocoder suggestion path contacts its provider.
+The drawing groups responsibilities, not every function call. `AppShell` owns capture/review navigation, Room reads/writes and the callback that constructs `SubmissionCoordinator`. `ReviewDraft` is a data model, not a persistence service. Additional camera/gallery photos are bound to the current draft, previewed in review and stored with revision-checked ownership in Room. `submitReport` refuses any nonempty secondary-photo set before network activity; this local multi-photo path does not establish multi-photo municipal delivery. See [native multi-photo scope](docs/NATIVE_MULTI_PHOTO.md). Street-directory resolution is local; only the separate optional geocoder suggestion path contacts its provider.
 
 - **Evidence and review:** originals stay separate from the previewed outgoing derivative. Corrections do not overwrite original metadata. Sending requires valid fields and a matching original hash and outgoing preview. Editing invalidates the reviewed content digest.
 - **Storage:** `AppShell` opens `ReportDatabase` directly. Report content in this active Room ledger is not application-layer encrypted. Android sandbox/device encryption still apply. `SecureSettings` encryption does not encrypt the ledger. Original photos and submission-state files are separate stores; do not infer whole-app encryption from settings encryption.
