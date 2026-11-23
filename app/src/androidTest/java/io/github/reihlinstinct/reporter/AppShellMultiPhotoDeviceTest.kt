@@ -132,13 +132,14 @@ class AppShellMultiPhotoDeviceTest {
         // A shutter temp the shell never claimed (early failure) is ours too.
         cameraFile?.delete()
         cameraFile = null
-        // Delete only this lifecycle's provider cache family, including the shutter fixture.
+        // Ask the test-APK provider to delete from its OWN cache, not the app cache.
+        // primary is always materialized by assertFixturesFreshAndDistinct.
         for (name in listOf("primary", "second", "red", "green", "yellow", "magenta", "cyan", "camera")) {
-            val path = requireNotNull(fixture(name).path)
-            val key = MessageDigest.getInstance("SHA-256").digest(path.toByteArray(Charsets.UTF_8))
-                .take(8).joinToString("") { "%02x".format(it) }
-            File(context.cacheDir, "testshare-unique-$key.jpg").delete()
-            File(context.cacheDir, "testshare-unique-$key.jpg.tmp").delete()
+            val deleted = context.contentResolver.delete(fixture(name), null, null)
+            if (name == "primary") assertEquals("owned primary fixture must be removed", 1, deleted)
+            else assertTrue("unexpected fixture cleanup count", deleted in 0..2)
+            assertEquals("owned provider cleanup must be idempotent", 0,
+                context.contentResolver.delete(fixture(name), null, null))
         }
     }
 
@@ -211,7 +212,10 @@ class AppShellMultiPhotoDeviceTest {
         // Discard only in-memory changes. The test already saved the owned row;
         // the production dialog explicitly preserves that saved row.
         if (compose.onAllNodesWithText("בטל שינויים וחזור").fetchSemanticsNodes().isNotEmpty()) {
+            android.util.Log.i("APPSHELL_MULTIPHOTO_TEST", "exit_branch=discard_unsaved_saved_row_preserved")
             compose.onNodeWithText("בטל שינויים וחזור").performClick()
+        } else {
+            android.util.Log.i("APPSHELL_MULTIPHOTO_TEST", "exit_branch=home_without_dialog")
         }
         compose.waitUntil(10_000) { compose.onAllNodesWithText("הדיווחים שלי").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("הדיווחים שלי").performClick()
@@ -221,7 +225,12 @@ class AppShellMultiPhotoDeviceTest {
         } finally { db.close() }
         // The reopen assertion pins the exact owned saved identity, not whether
         // its record is displayed in the draft or ready section.
-        val labels = listOf("פתח טיוטה ", "פתח דיווח ").map { it + record.stableId.take(8) }
+        val strings = io.github.reihlinstinct.reporter.i18n.Strings(
+            io.github.reihlinstinct.reporter.i18n.AppCatalog.get(context),
+            io.github.reihlinstinct.reporter.i18n.AppCatalog.defaultCode(context))
+        val labels = listOf(
+            io.github.reihlinstinct.reporter.ui.reportsOpenDraftText(strings, record.stableId),
+            io.github.reihlinstinct.reporter.ui.reportsOpenReadyText(strings, record.stableId))
         compose.waitUntil(10_000) {
             labels.any { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
         }
@@ -314,6 +323,7 @@ class AppShellMultiPhotoDeviceTest {
                 val claims = runBlocking { db.reports().claimsFor(record.stableId) }
                 assertEquals(1, claims.size)
                 assertEquals(2, claims[0].position)
+                assertEquals(hashOf(fixture("camera")), claims[0].originalSha256)
                 assertTrue(File(context.noBackupFilesDir, claims[0].originalRelativePath).isFile)
             } finally {
                 db.close()

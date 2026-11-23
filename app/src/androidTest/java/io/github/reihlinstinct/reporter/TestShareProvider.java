@@ -129,8 +129,28 @@ public class TestShareProvider extends ContentProvider {
     }
 
     @Override
-    public int delete(Uri uri, String selection, String[] selectionArgs) {
-        return 0;
+    public synchronized int delete(Uri uri, String selection, String[] selectionArgs) {
+        String path = uri.getPath();
+        if (!isUniquePath(path) || selection != null || selectionArgs != null) return 0;
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(path.getBytes("UTF-8"));
+            StringBuilder hex = new StringBuilder();
+            for (int i = 0; i < 8; i++) hex.append(String.format("%02x", digest[i]));
+            String name = "testshare-unique-" + hex + ".jpg";
+            int count = 0;
+            for (String suffix : new String[] { "", ".tmp" }) {
+                File owned = new File(getContext().getCacheDir(), name + suffix);
+                if (owned.exists()) {
+                    if (!owned.delete()) throw new IllegalStateException("owned fixture cleanup failed");
+                    count++;
+                }
+            }
+            return count;
+        } catch (RuntimeException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new IllegalStateException("owned fixture cleanup failed", failure);
+        }
     }
 
     @Override
