@@ -1,6 +1,7 @@
 package io.github.reihlinstinct.reporter.ledger
 
 import io.github.reihlinstinct.reporter.core.Evidence
+import io.github.reihlinstinct.reporter.core.ExtraPhoto
 import io.github.reihlinstinct.reporter.core.ReviewDraft
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +16,10 @@ object DraftCodec {
         if (d.plateClass != io.github.reihlinstinct.reporter.core.PlateClass.REGULAR) put("plateClass", d.plateClass.code)
         put("unresolved", JSONArray(d.unresolved.sorted()))
         // Draft-only unfinished lookup inputs. Never substitute for approved address.
+        if (d.extraPhotos.isNotEmpty()) put("photos", JSONArray(d.extraPhotos.map { x -> JSONObject().apply {
+            put("id", x.evidence.stableId); put("hash", x.evidence.originalSha256); put("path", x.relativePath)
+            put("time", x.evidence.capturedAtIso); put("lat", x.evidence.latitude); put("lon", x.evidence.longitude)
+        } }))
         put("pendingStreet", d.pendingStreet); put("pendingHouse", d.pendingHouse); put("pendingCross", d.pendingCross)
     }.toString()
     fun decode(value: String): ReviewDraft {
@@ -28,6 +33,13 @@ object DraftCodec {
             confirmedTime = text("time"), confirmedLatitude = number("lat"), confirmedLongitude = number("lon"), plateRequired = if (j.has("plateRequired") && !j.isNull("plateRequired")) j.getBoolean("plateRequired") else null,
             plateClass = io.github.reihlinstinct.reporter.core.PlateClass.fromCode(text("plateClass")),
             pendingStreet = text("pendingStreet").orEmpty(), pendingHouse = text("pendingHouse").orEmpty(),
-            pendingCross = text("pendingCross").orEmpty())
+            pendingCross = text("pendingCross").orEmpty(),
+            extraPhotos = if (j.has("photos") && !j.isNull("photos")) j.getJSONArray("photos").let { a ->
+                (0 until a.length()).map { i -> a.getJSONObject(i).let { x ->
+                    fun xt(k: String): String? = if (x.has(k) && !x.isNull(k)) x.getString(k) else null
+                    fun xn(k: String): Double? = if (x.has(k) && !x.isNull(k)) x.getDouble(k) else null
+                    ExtraPhoto(Evidence(x.getString("id"), x.getString("hash"), xt("time"), xn("lat"), xn("lon")), x.getString("path"))
+                } }
+            } else emptyList())
     }
 }

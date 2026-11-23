@@ -60,3 +60,15 @@ the final reviewed binding.
 The CI general sender in PR753 and batch intake umbrella548 are separate work.
 No live city calls, activation, rollout or changes to submission authority are
 part of this model slice.
+
+## Draft ownership slice (no schema change)
+
+`ReviewDraft.extraPhotos` holds ordered secondary photos of the same report. The primary
+photo stays in `evidence`, so `stableId`, the schema-1 row and every legacy draft are unchanged
+(no `photos` key is written for a single-photo draft and its digest is byte-identical). The photos
+are stored in the same draft JSON as the revision-checked row, so adding or removing photos is one
+atomic optimistic update. `addPhotos` takes a whole selection or none and refuses any hash the caller
+reports as owned by another draft or legacy row. Adding or removing a photo changes the draft digest,
+so a reviewed draft needs review again. Removing the primary photo is refused until the persistence
+step can update the row's original columns. The sender is not wired, nothing here enables
+multi-photo submission.
