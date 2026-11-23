@@ -738,8 +738,9 @@ fun AppShell(
             // Issue #646: pin the producer across IO return, as in #382. A Main-only
             // setter after an unpinned return is too late for test-clock notifications.
             val preview by produceState<Pair<io.github.reihlinstinct.reporter.evidence.OutgoingImage, androidx.compose.ui.graphics.ImageBitmap>?>(null, original) {
+                val producer = this
                 withContext(Dispatchers.Main) {
-                    this.value = withContext(Dispatchers.IO) {
+                    producer.value = withContext(Dispatchers.IO) {
                         try {
                             original?.let { file ->
                                 val outgoing = io.github.reihlinstinct.reporter.evidence.OutgoingEvidence.prepare(file)
@@ -754,8 +755,9 @@ fun AppShell(
             // A photo whose derivative fails stays listed as unavailable (null); it is never dropped.
             val shownExtras = value.extraPhotos
             val extraPreviews by produceState<Map<String, Pair<androidx.compose.ui.graphics.ImageBitmap, String>?>>(emptyMap(), shownExtras.map { it.evidence.stableId }) {
+                val producer = this
                 withContext(Dispatchers.Main) {
-                    this.value = withContext(Dispatchers.IO) {
+                    producer.value = withContext(Dispatchers.IO) {
                         shownExtras.associate { photo ->
                             photo.evidence.stableId to try {
                                 val out = io.github.reihlinstinct.reporter.evidence.OutgoingEvidence.prepare(File(context.noBackupFilesDir, photo.relativePath))

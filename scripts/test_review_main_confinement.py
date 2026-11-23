@@ -22,8 +22,8 @@ class ReviewMainConfinement(unittest.TestCase):
         for marker in ('val preview by produceState', 'val extraPreviews by produceState'):
             with self.subTest(marker=marker):
                 block = body(source, marker)
-                self.assertTrue(block.startswith('withContext(Dispatchers.Main) {'))
-                self.assertIn('this.value = withContext(Dispatchers.IO)', block)
+                self.assertTrue(block.startswith('val producer = this\n                withContext(Dispatchers.Main) {'))
+                self.assertIn('producer.value = withContext(Dispatchers.IO)', block)
 
     def test_reload_and_history_pin_before_io(self):
         source = (UI / 'AppShell.kt').read_text()
