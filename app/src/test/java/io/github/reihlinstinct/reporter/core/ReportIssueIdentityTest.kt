@@ -38,4 +38,9 @@ class ReportIssueIdentityTest {
             ReportIssueIdentity.identity(photo, "test-v1", seed, ReportIssueIdentity.Kind.NONVEHICLE, "1280", realPlate = "1234567", issueId = "x")
         }
     }
+    @Test fun noncanonicalCategoryAliasesRefuseBeforeIdentity() {
+        for (category in listOf("01144", "001145", "01280", "0", "00", "١٢٨٠", "1280\n")) {
+            assertThrows(IllegalArgumentException::class.java) { issue(category = category) }
+        }
+    }
 }

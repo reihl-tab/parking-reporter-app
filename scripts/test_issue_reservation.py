@@ -49,4 +49,14 @@ class ReservationTests(unittest.TestCase):
   with self.assertRaises(ValueError):self.run_case()
   self.assertEqual(self.p.events,[])
 
+class CanonicalReservationRegression(unittest.TestCase):
+ def test_noncanonical_alias_refuses_all_ports_with_real_dependencies(self):
+  for category in ['01144','001145','01280','0','00','١٢٨٠','1280\n']:
+   p=Ports();p.manifest['report']['subjectCode']=category
+   admission=dict(issueIdentity='d'*64,kind='nonvehicle',manifestSha256=hashlib.sha256(canonical(p.manifest).encode()).hexdigest())
+   calls=[]
+   with self.subTest(category=category),self.assertRaises(ValueError):
+    execute(p.manifest,'d'*64,admission,p.factory,p,p.guard,'synthetic-run',lambda *args:calls.append('legacy'))
+   self.assertEqual([],p.events);self.assertEqual([],calls);self.assertFalse(p.slots)
+
 if __name__=='__main__':unittest.main()

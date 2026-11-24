@@ -20,7 +20,7 @@ object ReportIssueIdentity {
         category: String, realPlate: String? = null, issueId: String? = null): String {
         require(hash.matches(originalSha256))
         require(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,63}").matches(keyId) && seed.size >= 16)
-        require(Regex("[0-9]{1,10}").matches(category))
+        require(Regex("[1-9][0-9]{0,9}").matches(category))
         val parking = category in setOf("1144", "1145")
         val canonical = if (kind == Kind.VEHICLE) {
             require(parking && issueId == null && realPlate != null &&

@@ -42,4 +42,11 @@ class IdentityTests(unittest.TestCase):
  def test_fresh_nonvehicle_ready(self):self.assertEqual(self.admission(reused=False)['outcome'],'ready')
  def test_identity_domains_do_not_collide(self):self.assertNotEqual(self.vehicle(),self.issue('1234567'))
 
+class CanonicalCategoryRegression(unittest.TestCase):
+ def test_aliases_refused_before_identity(self):
+  from report_issue_identity import issue_identity
+  for category in ['01144','001145','01280','0','00','١٢٨٠','1280\n']:
+   with self.subTest(category=category), self.assertRaises(ValueError):
+    issue_identity('a'*64,key_id='synthetic',seed=b'x'*32,kind='nonvehicle',category=category,issue_id='synthetic')
+
 if __name__=='__main__':unittest.main()

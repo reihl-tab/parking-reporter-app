@@ -33,7 +33,7 @@ def issue_identity(original_sha, *, key_id, seed, kind, category, real_plate=Non
         encoded=json.dumps(value,sort_keys=True,separators=(',',':')).encode()
         return hmac.new(seed,encoded,hashlib.sha256).hexdigest()
     need(isinstance(original_sha,str) and HEX.fullmatch(original_sha), 'original identity refused')
-    need(isinstance(category,str) and re.fullmatch('[0-9]{1,10}',category), 'category refused')
+    need(isinstance(category,str) and re.fullmatch('[1-9][0-9]{0,9}',category), 'category refused')
     if kind=='vehicle':
         need(category in PARKING and issue_id is None and isinstance(real_plate,str) and
              re.fullmatch('[0-9]{7,8}|[0-9]{2}-[0-9]{3}-[0-9]{2}|[0-9]{3}-[0-9]{2}-[0-9]{3}',real_plate) and

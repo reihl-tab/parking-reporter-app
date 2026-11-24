@@ -1,6 +1,7 @@
 """Pure fixed-issue durable claim controller for the revised identity policy. No live caller."""
 import copy
 import hashlib
+import re
 from approved_report import canonical,normalize,perform,reserve
 from live_batch_input import need
 from report_issue_identity import admit
@@ -18,6 +19,8 @@ def execute(manifest,identity,admission,claim_factory,api,guard,run_id,legacy_ch
     need(isinstance(admission,dict) and admission.get('issueIdentity')==identity,'issue binding refused')
     need(admission.get('manifestSha256')==hashlib.sha256(frozen.encode()).hexdigest(), 'manifest binding refused')
     kind=admission['kind'];report=approved['report']
+    need(isinstance(report['subjectCode'],str) and re.fullmatch('[1-9][0-9]{0,9}',report['subjectCode']),
+         'noncanonical category refused')
     need((kind=='vehicle' and report.get('plate') and report['subjectCode'] in {'1144','1145'}) or
          (kind=='nonvehicle' and not report.get('plate') and report['subjectCode'] not in {'1144','1145'}),
          'issue kind contradicts municipal report')
