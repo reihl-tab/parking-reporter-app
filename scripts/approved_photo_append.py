@@ -29,6 +29,33 @@ from live_batch_input import need, no_duplicates
 from supervised_api_trial import PrivateTrialClaim, encrypt_record, attachable_receipt
 
 
+PHASES = frozenset({'source_guard','download','decrypt','archive','claim_validation',
+    'photo_staging','journal_setup','route_import','bridge_setup','journal_reserve','guard','login','journal_intent',
+    'attach','journal_ack','journal_complete','complete'})
+
+class PreparationEvidence:
+    """Encrypted fixed-vocabulary checkpoints, never exception text or private values."""
+    def __init__(self, root, password):
+        self.path=Path(root)/'diagnostic.json.enc';self.password=password;self.phase='source_guard'
+    def checkpoint(self, phase):
+        need(phase in PHASES,'diagnostic phase refused')
+        self.phase=phase;self._save('entered','none')
+    def _save(self, state, error):
+        raw=encrypt_record(dict(schemaVersion=1,phase=self.phase,state=state,error=error),self.password)
+        temp=self.path.with_suffix('.tmp')
+        with temp.open('wb') as out:
+            out.write(raw);out.flush();os.fsync(out.fileno())
+        os.replace(temp,self.path)
+    def failed(self, error):
+        # Class names and exception attributes can be attacker controlled. Emit only constants.
+        import urllib.error
+        code=('http' if isinstance(error,urllib.error.HTTPError) else
+              'timeout' if isinstance(error,TimeoutError) else
+              'input' if isinstance(error,(ValueError,KeyError,TypeError)) else
+              'process' if isinstance(error,subprocess.SubprocessError) else
+              'os' if isinstance(error,OSError) else 'unexpected')
+        self._save('stopped',code)
+
 def read_claim(original, env):
     need(re.fullmatch('[0-9a-f]{64}', original) is not None, 'original refused')
     request = urllib.request.Request('https://api.github.com/repos/reihlinstinct/parking-reports/contents/api-trials/'+original+'.aesgcm?ref=main', headers={'Authorization':'Bearer '+env['BATCH_PRIVATE_CONTENTS_TOKEN'], 'Accept':'application/vnd.github.raw+json'})
@@ -60,33 +87,41 @@ def validate(plan, photos, claim_read):
     return copy.deepcopy(plan)
 
 
-def execute(plan, api, journal, guard, now=lambda:datetime.now(timezone.utc).isoformat()):
+def execute(plan, api, journal, guard, now=lambda:datetime.now(timezone.utc).isoformat(), checkpoint=lambda phase:None):
     record=dict(schemaVersion=1,plan=copy.deepcopy(plan),state='reserved',noReplay=True,photos=[dict(sha256=p['sha256'],state='pending')for p in plan['photos']])
-    journal.save(copy.deepcopy(record));guard();api.request('login')
+    checkpoint('journal_reserve');journal.save(copy.deepcopy(record));checkpoint('guard');guard();checkpoint('login');api.request('login')
     for i,p in enumerate(plan['photos']):
-        guard();record['state']='attaching';record['photos'][i]['state']='attaching';record['photos'][i]['attemptedAt']=now();journal.save(copy.deepcopy(record))
-        guard()  # Recheck after potentially slow persistence, immediately before the effect.
+        checkpoint('guard');guard();record['state']='attaching';record['photos'][i]['state']='attaching';record['photos'][i]['attemptedAt']=now();checkpoint('journal_intent');journal.save(copy.deepcopy(record))
+        checkpoint('attach')
+        guard()  # Last potentially slow diagnostic write precedes the final guard.
         api.request('attach',case=plan['case'],photo=dict(path=p['path'],sha256=p['sha256']))
-        record['photos'][i].update(state='attached',acceptedAt=now());journal.save(copy.deepcopy(record))
-    record['state']='complete';journal.save(copy.deepcopy(record));return record
+        record['photos'][i].update(state='attached',acceptedAt=now());checkpoint('journal_ack');journal.save(copy.deepcopy(record))
+    record['state']='complete';checkpoint('journal_complete');journal.save(copy.deepcopy(record));return record
 
 
 def main():
-    env=os.environ;root=Path('/tmp/approved-photo-append');adapter=None
+    env=os.environ;root=Path('/tmp/approved-photo-append');adapter=None;evidence=None
     try:
         need(env.get('PHOTO_APPEND_CONFIRM')=='APPEND_APPROVED_PHOTOS_ONCE','approval refused')
-        source_guard(env)
         os.umask(0o077);root.mkdir(mode=0o700,exist_ok=False)
+        evidence=PreparationEvidence(root,env['TRIAL_DATA_KEY'].encode())
+        evidence.checkpoint('source_guard');source_guard(env)
+        evidence.checkpoint('download')
         stage(root/'input.zip.enc',env=env)
+        evidence.checkpoint('decrypt')
         subprocess.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-md','sha256','-iter','200000','-in',str(root/'input.zip.enc'),'-out',str(root/'input.zip'),'-pass','env:TRIAL_DATA_KEY'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        evidence.checkpoint('archive')
         with zipfile.ZipFile(root/'input.zip')as z:
             names=z.namelist();need(len(names)==len(set(names)) and 2<=len(names)<=5 and sum(x.file_size for x in z.infolist())<=41*1024*1024,'archive refused')
             need('plan.json'in names and all(n=='plan.json'or re.fullmatch('photos/[1-4]\\.jpg',n)for n in names),'archive paths refused')
             plan=json.loads(z.read('plan.json'),object_pairs_hook=no_duplicates);photos={n:z.read(n)for n in names if n!='plan.json'}
+        evidence.checkpoint('claim_validation')
         plan=validate(plan,photos,lambda sha:read_claim(sha,env))
+        evidence.checkpoint('photo_staging')
         for path,data in photos.items():
             p=root/path;p.parent.mkdir(mode=0o700,exist_ok=True);p.write_bytes(data)
         # One durable slot per target case: another plan cannot silently bypass an uncertain append.
+        evidence.checkpoint('journal_setup')
         identity=hashlib.sha256(json.dumps(plan['case'],sort_keys=True).encode()).hexdigest()
         remote=PrivateTrialClaim(identity,env['BATCH_PRIVATE_CONTENTS_TOKEN'],env['TRIAL_DATA_KEY'].encode());remote.url='https://api.github.com/repos/reihlinstinct/parking-reports/contents/api-photo-appends/'+identity+'.aesgcm'
         class EvidenceJournal:
@@ -94,17 +129,23 @@ def main():
                 remote.save(record)
                 (root/'result.json.enc').write_bytes(encrypt_record(record,env['TRIAL_DATA_KEY'].encode()))
         journal=EvidenceJournal()
+        evidence.checkpoint('route_import')
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from trial.l2tp import verify_municipal_routes
         def guard():source_guard(env);verify_municipal_routes()
+        evidence.checkpoint('bridge_setup')
         cp=Path('app/build/batch-bridge/classpath.txt').read_text().strip()
         child={k:env[k]for k in ['PATH','JAVA_HOME','J106_SUBSCRIPTION_KEY','J106_APP_USERNAME','J106_APP_PASSWORD']if k in env};child.update(PHOTO_APPEND_AUTHORIZED='APPEND_APPROVED_PHOTOS_ONCE',BATCH_PRIVATE_ROOT=str(root))
         with (root/'bridge-private.stderr').open('wb')as error:
             adapter=BridgeAdapter(['java','-cp',cp,'io.github.reihlinstinct.reporter.municipal.ApprovedPhotoAppendBridge'],child,error)
-            result=execute(plan,adapter,journal,guard)
+            result=execute(plan,adapter,journal,guard,checkpoint=evidence.checkpoint)
+        evidence.checkpoint('complete')
         (root/'result.json.enc').write_bytes(encrypt_record(result,env['TRIAL_DATA_KEY'].encode()));print('APPROVED_PHOTO_APPEND_COMPLETE')
         return 0
-    except BaseException:
+    except BaseException as error:
+        if evidence is not None:
+            try:evidence.failed(error)
+            except BaseException:pass  # Preserve original refusal; last atomic checkpoint remains.
         print('APPROVED_PHOTO_APPEND_STOPPED_RECONCILE_NO_REPLAY');return 1
     finally:
         if adapter:adapter.close()

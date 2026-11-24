@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 mkdir -p /tmp/approved-photo-append-evidence
 trap 'rm -rf /tmp/approved-photo-append-evidence; shred -u /tmp/approved-photo-append-evidence.tgz 2>/dev/null || true' EXIT
-for name in result.json.enc response-private.jsonl bridge-private.stderr; do
+for name in diagnostic.json.enc result.json.enc response-private.jsonl bridge-private.stderr; do
   if test -f "/tmp/approved-photo-append/$name"; then cp "/tmp/approved-photo-append/$name" /tmp/approved-photo-append-evidence/; fi
 done
 tar -czf /tmp/approved-photo-append-evidence.tgz -C /tmp/approved-photo-append-evidence .
