@@ -45,6 +45,16 @@ class Tests(unittest.TestCase):
         class Api:
             def request(self,*a,**k):raise AssertionError('traffic')
         with self.assertRaises(ValueError):execute(self.plan,Api(),Journal(),lambda:None)
+    def test_guard_after_slow_intent(self):
+        events=[]
+        class Journal:
+            def save(self,r):events.append(r['state'])
+        class Api:
+            def request(self,op,**kw):events.append(op)
+        def guard():
+            if events and events[-1]=='attaching':raise ValueError('expired')
+        with self.assertRaises(ValueError):execute(self.plan,Api(),Journal(),guard)
+        self.assertEqual(events,['reserved','login','attaching'])
     def test_uncertain_stops(self):
         saves=[];calls=[]
         class Journal:

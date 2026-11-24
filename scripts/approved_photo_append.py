@@ -64,6 +64,7 @@ def execute(plan, api, journal, guard, now=lambda:datetime.now(timezone.utc).iso
     journal.save(copy.deepcopy(record));guard();api.request('login')
     for i,p in enumerate(plan['photos']):
         guard();record['state']='attaching';record['photos'][i]['state']='attaching';record['photos'][i]['attemptedAt']=now();journal.save(copy.deepcopy(record))
+        guard()  # Recheck after potentially slow persistence, immediately before the effect.
         api.request('attach',case=plan['case'],photo=dict(path=p['path'],sha256=p['sha256']))
         record['photos'][i].update(state='attached',acceptedAt=now());journal.save(copy.deepcopy(record))
     record['state']='complete';journal.save(copy.deepcopy(record));return record
