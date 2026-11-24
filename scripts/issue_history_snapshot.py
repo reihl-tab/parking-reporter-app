@@ -11,6 +11,7 @@ from audit_legacy_history import Snapshot
 from live_batch_input import need, no_duplicates
 from issue_claim_history import inspect
 from issue_archive_alias import correlate
+from bound_issue_input import bind
 
 
 def contains(value, wanted):
@@ -63,12 +64,14 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                      'issue journal schema unavailable')
                 binding=value['issue'];record=value['record']
                 need(binding.get('issueIdentity')==PurePosixPath(path).stem,'issue journal identity mismatch')
-                # Existing issue holds regardless of receipt/completion state. A malformed
-                # relevant record is never interpreted as permission to create another one.
+                need(binding.get('keyId')==key_id,'historical identity key version unavailable')
+                expected=bind(record['manifest'],key_id=key_id,seed=seed,kind=binding.get('kind'),
+                              stable_issue_id=binding.get('stableIssueId'))
+                need(all(binding.get(k)==v for k,v in expected.items()),'historical issue binding mismatch')
                 if PurePosixPath(path).stem==current_identity:
                     claim_results.append(dict(sameIssueHeld=True))
-                if hit and PurePosixPath(path).stem!=current_identity:
-                    need(False,'different historical issue requires identity recomputation')
+                # Different verified issue: evidence-only reuse. The immutable snapshot digest
+                # still binds the full encrypted object, including any uncertain state.
                 continue
             if not hit: continue
             if claim and PurePosixPath(path).stem==original_sha:

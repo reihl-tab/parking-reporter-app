@@ -15,12 +15,12 @@ class Opener:
   return Response(json.dumps(dict(content=dict(sha=oid))).encode())
 class StoreTests(unittest.TestCase):
  def test_new_namespace_and_exact_cas(self):
-  o=Opener();c=IssueClaim('a'*64,'synthetic-token',b'synthetic-password',dict(issueIdentity='a'*64),opener=o)
+  o=Opener();c=IssueClaim('a'*64,'synthetic-token',b'synthetic-password',dict(issueIdentity='a'*64,kind='nonvehicle'),opener=o)
   c.save(dict(state='reserved'));c.save(dict(state='creating'))
   self.assertIn('/api-issues/',o.requests[0].full_url);self.assertNotIn('/api-trials/',o.requests[0].full_url)
   self.assertNotIn('sha',json.loads(o.requests[0].data));self.assertIn('sha',json.loads(o.requests[1].data))
  def test_uncertain_persistence_poison_no_retry(self):
-  o=Opener();o.fail=True;c=IssueClaim('a'*64,'synthetic-token',b'synthetic-password',dict(issueIdentity='a'*64),opener=o)
+  o=Opener();o.fail=True;c=IssueClaim('a'*64,'synthetic-token',b'synthetic-password',dict(issueIdentity='a'*64,kind='nonvehicle'),opener=o)
   with self.assertRaises(ValueError):c.save(dict(state='reserved'))
   o.fail=False
   with self.assertRaises(ValueError):c.save(dict(state='reserved'))

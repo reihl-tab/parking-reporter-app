@@ -31,7 +31,7 @@ def execute(manifests,approvals,*,snapshots,photo_oids,key_id,seed,password,toke
     done=results if results is not None else []
     for m,a,state in zip(manifests,approvals,states):
         def factory(identity):
-            return IssueClaim(identity,token,password,a['admission'],opener=opener,acknowledged=fence.acknowledge)
+            return IssueClaim(identity,token,password,dict(a['admission'],stableIssueId=a['stableIssueId'],keyId=key_id),opener=opener,acknowledged=fence.acknowledge)
         result=run(m,a,key_id=key_id,seed=seed,history=lambda *args:copy.deepcopy(state),
                    claim_factory=factory,api=api,guard=current_guard,run_id=run_id)
         if result.get('outcome')=='warning':return dict(outcome='warning',warning=result['warning'],completed=done)
