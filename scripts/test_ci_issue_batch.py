@@ -40,8 +40,20 @@ class BatchTests(unittest.TestCase):
    self.assertEqual('warning',result['outcome']);self.assertNotIn('preflight',p.events)
    state=scan([snap,snap],sha,out,a['issueIdentity'],pw,key_id='synthetic',seed=seed,photo_oids=oids)
    a['acknowledgment']=warning(sha,a['issueIdentity'],a['manifestSha256'],state['snapshot'])
-   result=execute([p.manifest],[approval],**args);self.assertEqual('complete',result['outcome']);self.assertEqual(1,p.events.count('create'))
+   original_preflight=p.preflight
+   preflights=[]
+   def strict_preflight(reports):
+    self.assertFalse(preflights,'actual bridge only permits one login')
+    preflights.append(reports);original_preflight(reports)
+   p.preflight=strict_preflight
+   second=json.loads(json.dumps(p.manifest));second['report']['reportId']='synthetic-second'
+   b=bind(second,key_id='synthetic',seed=seed,kind='nonvehicle',stable_issue_id='synthetic-second')
+   state2=scan([snap,snap],sha,out,b['issueIdentity'],pw,key_id='synthetic',seed=seed,photo_oids=oids)
+   b['acknowledgment']=warning(sha,b['issueIdentity'],b['manifestSha256'],state2['snapshot'])
+   approval2=dict(kind='nonvehicle',stableIssueId='synthetic-second',admission=b)
+   result=execute([p.manifest,second],[approval,approval2],**args)
+   self.assertEqual('complete',result['outcome']);self.assertEqual(2,p.events.count('create'));self.assertEqual(2,len(preflights[0]))
    with self.assertRaises(ValueError):execute([p.manifest],[approval],**args)
-   self.assertEqual(1,p.events.count('create'))
+   self.assertEqual(2,p.events.count('create'))
 
 if __name__=='__main__':unittest.main()

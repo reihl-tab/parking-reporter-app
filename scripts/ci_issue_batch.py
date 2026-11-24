@@ -39,11 +39,22 @@ def execute(manifests,approvals,*,snapshots,photo_oids,key_id,seed,password,toke
             same_issue_held=state['sameIssueHeld'],acknowledgment=binding.get('acknowledgment'))
         if not admission['mayReserve']:
             return dict(outcome='warning',warning=admission['warning'],completed=done)
+    current_guard()
+    prepared=[copy.deepcopy(m['report']) for m in manifests]
+    api.preflight(copy.deepcopy(prepared))
+    current_guard()
+    class PreparedCaseApi:
+        def __init__(self,report):self.report=copy.deepcopy(report)
+        def preflight(self,reports):
+            need(reports==[self.report],'prepared case report changed')
+            current_guard()
+        def create(self,report):return api.create(report)
+        def attach(self,*args):return api.attach(*args)
     for m,a,state in zip(manifests,approvals,states):
         def factory(identity):
             return IssueClaim(identity,token,password,dict(a['admission'],stableIssueId=a['stableIssueId'],keyId=key_id),opener=opener,acknowledged=fence.acknowledge)
         result=run(m,a,key_id=key_id,seed=seed,history=lambda *args:copy.deepcopy(state),
-                   claim_factory=factory,api=api,guard=current_guard,run_id=run_id)
+                   claim_factory=factory,api=PreparedCaseApi(m['report']),guard=current_guard,run_id=run_id)
         if result.get('outcome')=='warning':return dict(outcome='warning',warning=result['warning'],completed=done)
         done.append(result)
     return dict(outcome='complete',completed=done)
