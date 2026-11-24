@@ -1,7 +1,8 @@
-import base64,copy,hashlib,io,json,unittest,subprocess,tarfile,os
+import base64,copy,hashlib,io,json,unittest,subprocess,tarfile,os,sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from bounded_append_context import Context
 from bounded_photo_append import verify_source
 

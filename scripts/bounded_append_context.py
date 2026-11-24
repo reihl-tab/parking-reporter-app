@@ -25,7 +25,7 @@ class Context:
         expected=self.trees[index].get(path)
         need(expected is not None and (blob is None or expected==blob),'append evidence blob moved')
         if expected in self.cache:return self.cache[expected]
-        need(isinstance(path,str) and re.fullmatch('[A-Za-z0-9_.\-/]+',path) and '..'not in path.split('/'),
+        need(isinstance(path,str) and re.fullmatch(r'[A-Za-z0-9_.\-/]+',path) and '..'not in path.split('/'),
              'append evidence path refused')
         request=urllib.request.Request('https://api.github.com/repos/'+FIXED_REPOSITORY+'/git/blobs/'+expected,
             headers={'Authorization':'Bearer '+self.env['BATCH_PRIVATE_CONTENTS_TOKEN'],
