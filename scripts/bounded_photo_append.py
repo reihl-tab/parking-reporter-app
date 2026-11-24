@@ -50,6 +50,9 @@ def validate(plan,photos,read,*,password):
          all(x.get('state')=='attached'for x in previous['photos']),
          'previous completed four-photo journal required')
     # Target remains the accepted original case, never another case from an alias.
+    need(len({x.get('sha256')for x in previous['photos']})==4 and
+         {x.get('sha256')for x in previous['photos']}=={x.get('sha256')for x in previous['plan']['photos']},
+         'previous photo receipt binding changed')
     target=read_json(decrypt_claim(read('archive','api-trials/'+plan['targetOriginal']+'.aesgcm',None),password))
     need(target.get('state')=='complete' and target.get('photosAttached')is True and
          target.get('case')==plan['case'] and len(target['manifest']['report']['photos'])==1 and

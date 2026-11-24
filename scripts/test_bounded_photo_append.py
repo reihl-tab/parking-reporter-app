@@ -9,7 +9,7 @@ class BoundedTests(unittest.TestCase):
   self.pw=b'synthetic-password';self.case=dict(CaseIdInCRM='00000000-0000-0000-0000-000000000000',WebCaseIdInCRM='11111111-1111-1111-1111-111111111111')
   self.target='a'*64;self.docs={};self.photos={}
   def enc(value):return encrypt_record(value,self.pw)
-  prior=dict(state='complete',noReplay=True,plan=dict(targetOriginal=self.target,case=self.case,photos=[dict(sourceOriginal=str(n)*64,sha256=str(n+4)*64)for n in range(1,5)]),photos=[dict(state='attached')for _ in range(4)])
+  prior=dict(state='complete',noReplay=True,plan=dict(targetOriginal=self.target,case=self.case,photos=[dict(sourceOriginal=str(n)*64,sha256=str(n+4)*64)for n in range(1,5)]),photos=[dict(state='attached',sha256=str(n+4)*64)for n in range(1,5)])
   identity=hashlib.sha256(json.dumps(self.case,sort_keys=True).encode()).hexdigest()
   self.docs['api-photo-appends/'+identity+'.aesgcm']=enc(prior)
   self.docs['api-trials/'+self.target+'.aesgcm']=enc(dict(state='complete',photosAttached=True,case=self.case,manifest=dict(originals=[dict(sha256=self.target)],report=dict(photos=[dict(sha256='b'*64)]))))

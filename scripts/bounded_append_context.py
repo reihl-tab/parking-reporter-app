@@ -18,6 +18,7 @@ class Context:
         self.trees=private_trees(env)
         need(private_heads(env)==self.heads,'append history moved during inventory')
         self.cache={}
+        self.read_bytes=0
 
     def read(self,branch,path,blob):
         index=0 if branch=='archive' else 1
@@ -34,7 +35,11 @@ class Context:
         need(len(raw)<=15*1024*1024 and
              hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==expected,
              'append evidence integrity refused')
-        self.cache[expected]=raw
+        self.read_bytes+=len(raw)
+        need(self.read_bytes<=160*1024*1024,'append provenance read budget exceeded')
+        # Large source images/bundles are read once. Do not retain an entire
+        # twenty-photo history and all decrypted evidence in runner memory.
+        if len(raw)<=1024*1024:self.cache[expected]=raw
         return raw
 
     def check(self):
