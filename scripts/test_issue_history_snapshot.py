@@ -6,6 +6,24 @@ from supervised_api_trial import encrypt_record
 from test_approved_report import fixture
 
 class SnapshotTests(unittest.TestCase):
+ def test_issue_only_history_binds_original_and_keeps_same_issue_held(self):
+  from bound_issue_input import bind
+  with tempfile.TemporaryDirectory() as td:
+   root=Path(td);subprocess.run(['git','init','-q',str(root)],check=True)
+   m=fixture(count=1,category='1280')[0];sha=m['originals'][0]['sha256'];out=m['report']['photos'][0]['sha256']
+   seed=bytes(range(32));pw=b'synthetic-password';args=dict(key_id='synthetic',seed=seed,photo_oids={sha:'a'*40,out:'b'*40})
+   b=bind(m,key_id='synthetic',seed=seed,kind='nonvehicle',stable_issue_id='synthetic-prior')
+   journal=dict(schemaVersion=3,noReplay=True,issue=dict(b,keyId='synthetic',stableIssueId='synthetic-prior'),record=dict(schemaVersion=1,noReplay=True,manifest=m,state='creating'))
+   (root/'api-issues').mkdir();(root/'api-issues'/(b['issueIdentity']+'.aesgcm')).write_bytes(encrypt_record(journal,pw))
+   (root/'ledger.json').write_text(json.dumps(dict(version=1,reports={},photos={})))
+   subprocess.run(['git','-C',str(root),'add','.'],check=True)
+   subprocess.run(['git','-C',str(root),'-c','user.name=Synthetic','-c','user.email=synthetic@example.invalid','commit','-qm','synthetic'],check=True)
+   snap=Snapshot(root,subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip())
+   self.assertFalse(scan([snap,snap],sha,out,'f'*64,pw,**args)['sameIssueHeld'])
+   self.assertTrue(scan([snap,snap],sha,out,b['issueIdentity'],pw,**args)['sameIssueHeld'])
+   unrelated='c'*64
+   with self.assertRaisesRegex(ValueError,'authenticated original claim missing'):
+    scan([snap,snap],unrelated,out,'f'*64,pw,**dict(args,photo_oids={unrelated:'c'*40,out:'b'*40}))
  def test_complete_pair_and_unknown_alias_refuses(self):
   with tempfile.TemporaryDirectory() as root:
    root=Path(root);subprocess.run(['git','init','-q',str(root)],check=True)

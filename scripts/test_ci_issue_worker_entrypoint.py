@@ -14,6 +14,12 @@ import approved_batch_worker as worker
 
 class EntryTests(unittest.TestCase):
  def test_actual_worker_two_shared_issues_prepare_once_exact_receipts(self):
+  self.exercise('legacy')
+ def test_prior_issue_only_requires_exact_warning_then_two_receipts(self):
+  self.exercise('issue-only')
+ def test_archive_extra_authenticated_photo_fetched_before_scanning(self):
+  self.exercise('extra-photo')
+ def exercise(self,mode):
   old_umask=os.umask(0o077)
   self.addCleanup(os.umask,old_umask)
   with tempfile.TemporaryDirectory() as td:
@@ -21,7 +27,22 @@ class EntryTests(unittest.TestCase):
    m,pin,files=case(1,'1280',1);old=copy.deepcopy(m);old['report'].update(subjectCode='1145',plate='1234567')
    sha=pin['originalSha256'];out=pin['outgoingSha256'];pw=b'synthetic-password';seed=identity_key(pw)
    record=dict(schemaVersion=1,noReplay=True,manifest=old,state='creating')
-   (repo/'api-trials').mkdir();(repo/'api-trials'/f'{sha}.aesgcm').write_bytes(encrypt_record(record,pw))
+   if mode=='issue-only':
+    binding=bind(m,key_id='ci-issue-v1',seed=seed,kind='nonvehicle',stable_issue_id='synthetic-prior')
+    prior=dict(schemaVersion=3,noReplay=True,issue=dict(binding,keyId='ci-issue-v1',stableIssueId='synthetic-prior'),
+               record=dict(schemaVersion=1,noReplay=True,manifest=m,state='creating'))
+    (repo/'api-issues').mkdir();(repo/'api-issues'/(binding['issueIdentity']+'.aesgcm')).write_bytes(encrypt_record(prior,pw))
+   else:
+    if mode=='extra-photo':
+     extra=b'\xff\xd8synthetic-extra-original'
+     old['originals'].append(dict(path='originals/photo-2.jpg',sha256=hashlib.sha256(extra).hexdigest()))
+     old['report']['photos'].append(dict(path='photos/approved-2.jpg',sha256=hashlib.sha256(extra).hexdigest()))
+     record.update(state='complete',photosAttached=True,case=dict(WebCaseIdInCRM='synthetic-prior'))
+     folder=repo/'reports/synthetic';folder.mkdir(parents=True)
+     report=dict(original_sha256=sha,plate='1234567',municipal_subject=dict(code=1145),approved_description=old['report']['text'],status='submitted',submission=dict(status='accepted_photo_attached',case=record['case'],photo_attached=True))
+     (folder/'report.json').write_text(json.dumps(report));(folder/'receipt.json').write_text(json.dumps(record))
+     (folder/'extra.jpg').write_bytes(extra)
+    (repo/'api-trials').mkdir();(repo/'api-trials'/f'{sha}.aesgcm').write_bytes(encrypt_record(record,pw))
    (repo/'ledger.json').write_text(json.dumps(dict(version=1,reports={},photos={})))
    subprocess.run(['git','-C',str(repo),'add','.'],check=True);subprocess.run(['git','-C',str(repo),'-c','user.name=Synthetic','-c','user.email=synthetic@example.invalid','commit','-qm','synthetic'],check=True)
    snap=Snapshot(repo,subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip())
@@ -31,7 +52,13 @@ class EntryTests(unittest.TestCase):
    for i,manifest in enumerate(manifests):
     a=bind(manifest,key_id='ci-issue-v1',seed=seed,kind='nonvehicle',stable_issue_id=f'synthetic-{i}')
     state=scan([snap,snap],sha,out,a['issueIdentity'],pw,key_id='ci-issue-v1',seed=seed,photo_oids=oids)
+    self.assertTrue(state['reused']);self.assertFalse(state['sameIssueHeld'])
+    from report_issue_identity import admit
+    choice=admit(kind='nonvehicle',original_sha=sha,identity=a['issueIdentity'],manifest_sha=a['manifestSha256'],evidence_snapshot=state['snapshot'],evidence_reused=True,same_issue_held=False,acknowledgment=None)
+    self.assertFalse(choice['mayReserve'])
     a['acknowledgment']=warning(sha,a['issueIdentity'],a['manifestSha256'],state['snapshot'])
+    self.assertEqual(choice['warning'],a['acknowledgment'])
+    self.assertFalse(admit(kind='nonvehicle',original_sha=sha,identity=a['issueIdentity'],manifest_sha=a['manifestSha256'],evidence_snapshot=state['snapshot'],evidence_reused=True,same_issue_held=False,acknowledgment=dict(a['acknowledgment'],evidenceSnapshot='f'*64))['mayReserve'])
     approvals.append(dict(kind='nonvehicle',stableIssueId=f'synthetic-{i}',admission=a))
     raw=json.dumps(manifest).encode();pins.append(dict(pin,trialSha256=hashlib.sha256(raw).hexdigest()))
     for name,data in dict(files,**{'trial.json':raw}).items():entries[f'cases/{i:03d}/{name}']=data
@@ -66,10 +93,21 @@ class EntryTests(unittest.TestCase):
    def stage(destination,*args,**kwargs):destination.write_bytes(b'synthetic-encrypted-input')
    real_run=subprocess.run
    def command(args,**kwargs):
-    if args[0]=='git':return real_run(args,**kwargs)
+    if args[0]=='git':
+     if 'fetch' in args:
+      args=[str(repo) if x=='https://github.com/reihlinstinct/parking-reports.git' else x for x in args]
+     return real_run(args,**kwargs)
+
     assert args[0]=='openssl';(work/'input.zip').write_bytes(package.read_bytes())
+   real_history=worker.history_snapshot
+   tree=dict(truncated=False,tree=[dict(path=p,mode=e[0],type=e[1],sha=e[2],size=e[3]) for p,e in snap.entries.items()])
+   class HistoryOpen:
+    def open(self,*args,**kwargs):return Response(json.dumps(tree).encode())
+   def history(*args):
+    with patch.object(worker.urllib.request,'build_opener',return_value=HistoryOpen()):
+     return real_history(*args)
    env=dict(TRIAL_DATA_KEY=pw.decode(),BATCH_PRIVATE_CONTENTS_TOKEN='synthetic',BATCH_CONFIRM='FILE_APPROVED_ISSUE_BATCH_ONCE',APPROVED_BATCH_ROUTE_ENABLED='APPROVED_BATCH_V1',GITHUB_RUN_ID='synthetic')
-   with patch.dict(os.environ,env,clear=True),patch.object(worker.sys,'argv',['worker']),patch.object(worker,'Path',side_effect=path),patch.object(worker,'source_guard'),patch.object(worker,'take_bridge_identity',return_value={}),patch('fetch_live_batch.stage',side_effect=stage),patch.object(worker.subprocess,'run',side_effect=command),patch.object(worker,'private_heads',return_value=[snap.commit,snap.commit]),patch.object(worker,'history_snapshot',return_value=[snap,snap]),patch.object(worker,'private_trees',return_value=trees),patch('trial.l2tp.verify_municipal_routes'),patch('live_batch_hybrid.BridgeAdapter',Api),patch('ci_issue_batch.IssueClaim',side_effect=claim),patch('pathlib.Path.read_text',return_value='synthetic-classpath'),redirect_stdout(io.StringIO()):
+   with patch.dict(os.environ,env,clear=True),patch.object(worker.sys,'argv',['worker']),patch.object(worker,'Path',side_effect=path),patch.object(worker,'source_guard'),patch.object(worker,'take_bridge_identity',return_value={}),patch('fetch_live_batch.stage',side_effect=stage),patch.object(worker.subprocess,'run',side_effect=command),patch.object(worker,'private_heads',return_value=[snap.commit,snap.commit]),patch.object(worker,'history_snapshot',side_effect=history),patch.object(worker,'private_trees',return_value=trees),patch('trial.l2tp.verify_municipal_routes'),patch('live_batch_hybrid.BridgeAdapter',Api),patch('ci_issue_batch.IssueClaim',side_effect=claim),patch('pathlib.Path.read_text',return_value='synthetic-classpath'),redirect_stdout(io.StringIO()):
     self.assertEqual(0,worker.main())
    from approved_batch_history import decrypt_claim
    result=json.loads(decrypt_claim((work/'result.json.enc').read_bytes(),pw))

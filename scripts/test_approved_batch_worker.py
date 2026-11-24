@@ -170,6 +170,14 @@ class ReceiptPreservationTest(unittest.TestCase):
 
 
 class HistoryReadinessTest(unittest.TestCase):
+    def test_private_fence_tree_refuses_truncation_before_comparison(self):
+        import io,json
+        tree=dict(truncated=True,tree=[dict(path='synthetic',mode='100644',type='blob',sha='a'*40)])
+        with patch.object(w,'private_heads',return_value=['b'*40,'c'*40]), patch.object(w.urllib.request,'build_opener') as opener:
+            opener.return_value.open.side_effect=lambda *a,**k:io.BytesIO(json.dumps(tree).encode())
+            with self.assertRaisesRegex(ValueError,'history metadata refused'):
+                w.private_trees(dict(BATCH_PRIVATE_CONTENTS_TOKEN='synthetic'))
+
     def parse(self, raw):
         import contextlib,io
         out=io.StringIO()

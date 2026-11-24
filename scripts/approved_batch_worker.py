@@ -162,13 +162,49 @@ def history_snapshot(root, env, heads, photo_oids):
             if oid not in objects:
                 objects.add(oid); size_total += size
     need(size_total <= MAX_TOTAL, 'history capacity refused')
-    # Fetch all needed reachable blobs in ONE bounded Git request, not one
-    # network call per old photograph or JSON. Never fetch unrelated media.
+    # Fetch canonical documents and current-photo candidates first. Folder validation
+    # can require additional authenticated photos, inventoried below before scanning.
     need(all(re.fullmatch('[0-9a-f]{40}', oid) for oid in objects), 'history object identity refused')
     subprocess.run(['git','-C',str(destination),'fetch','--no-tags','--stdin',
                     'https://github.com/reihlinstinct/parking-reports.git'],
                    input=('\n'.join(sorted(objects))+'\n').encode(), env=child, check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+    # A matching JSON alias can make its entire report folder relevant even when
+    # the requested photo itself was not archived. Mirror the scanner's relevance
+    # rule, then fetch all recognized sibling photos in one additional bounded batch.
+    from issue_history_snapshot import contains
+    from pathlib import PurePosixPath
+    from live_batch_input import no_duplicates
+    if env.get('BATCH_CONFIRM') != 'FILE_APPROVED_ISSUE_BATCH_ONCE' or not photo_oids: return snapshots
+    folders = set()
+    for index, snapshot in enumerate(snapshots):
+        for path, (_, _, oid, _) in snapshot.entries.items():
+            scope = path.startswith(SCOPES)
+            document = path.endswith('.json') and (scope or '/' not in path) and path != 'addresses.json'
+            photo = scope and path.lower().endswith(PHOTOS) and oid in wanted
+            hit = photo
+            if document:
+                value = json.loads(snapshot.read(path, 1024*1024), object_pairs_hook=no_duplicates,
+                    parse_constant=lambda _: (_ for _ in ()).throw(ValueError('invalid history')))
+                hit = contains(value, set(photo_oids))
+            if hit:
+                parent = PurePosixPath(path).parent
+                if str(parent).startswith('reports/') and len(parent.parts) == 2:
+                    folders.add((index, parent))
+    additional = set()
+    for index, parent in folders:
+        for path, (mode, kind, oid, size) in snapshots[index].entries.items():
+            if PurePosixPath(path).parent != parent or not path.lower().endswith(PHOTOS): continue
+            need(mode in ('100644', '100755') and kind == 'blob' and 0 <= size <= 25*1024*1024,
+                 'historical object refused')
+            if oid not in objects:
+                objects.add(oid); additional.add(oid); size_total += size
+    need(size_total <= MAX_TOTAL, 'history capacity refused')
+    if additional:
+        subprocess.run(['git','-C',str(destination),'fetch','--no-tags','--stdin',
+                        'https://github.com/reihlinstinct/parking-reports.git'],
+                       input=('\n'.join(sorted(additional))+'\n').encode(), env=child, check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
     return snapshots
 
 

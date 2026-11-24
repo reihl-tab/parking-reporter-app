@@ -24,7 +24,7 @@ def contains(value, wanted):
 def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, key_id, seed, photo_oids):
     need(len(snapshots)==2 and all(isinstance(s,Snapshot) for s in snapshots), 'both immutable snapshots required')
     need('ledger.json' in snapshots[1].entries, 'legacy ledger missing')
-    wanted={original_sha,outgoing_sha};rows=[];total=0;claim_results=[];relevant=[]
+    wanted={original_sha,outgoing_sha};rows=[];total=0;claim_results=[];relevant=[];authenticated=[]
     need(set(photo_oids)==wanted and all(isinstance(x,str) and len(x)==40 and
          all(c in '0123456789abcdef' for c in x) for x in photo_oids.values()),
          'validated photo object ids required')
@@ -71,8 +71,9 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                 expected=bind(record['manifest'],key_id=key_id,seed=seed,kind=binding.get('kind'),
                               stable_issue_id=binding.get('stableIssueId'))
                 need(all(binding.get(k)==v for k,v in expected.items()),'historical issue binding mismatch')
-                if PurePosixPath(path).stem==current_identity:
-                    claim_results.append(dict(sameIssueHeld=True))
+                if any(x['sha256']==original_sha for x in record['manifest']['originals']):
+                    authenticated.append(record)
+                    claim_results.append(dict(sameIssueHeld=PurePosixPath(path).stem==current_identity))
                 # Different verified issue: evidence-only reuse. The immutable snapshot digest
                 # still binds the full encrypted object, including any uncertain state.
                 continue
@@ -86,7 +87,6 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                 relevant.append((index,path,value))
     # Resolve only exact archived complete records against authenticated slots. Unknown
     # aliases, app journals and ledger pointers still refuse rather than infer equivalence.
-    authenticated=[]
     for snapshot in snapshots:
         path='api-trials/'+original_sha+'.aesgcm'
         if path not in snapshot.entries: continue
