@@ -134,9 +134,11 @@ def history_snapshot(root, env, heads, photo_oids):
         request = urllib.request.Request('https://api.github.com/repos/reihlinstinct/parking-reports/git/trees/'+sha+'?recursive=1',
             headers={'Authorization':'Bearer '+env['BATCH_PRIVATE_CONTENTS_TOKEN'],
                      'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'})
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=45) as response:
-            raw = response.read(8*1024*1024+1)
-        tree = bounded_history_tree(raw)
+        from private_tree_read import read_complete_tree
+        def fetch_tree():
+            with urllib.request.build_opener(NoRedirect()).open(request, timeout=45) as response:
+                return response.read(8*1024*1024+1)
+        tree = read_complete_tree(fetch_tree, bounded_history_tree)
         snapshot = Snapshot.__new__(Snapshot)
         snapshot.repo, snapshot.commit, snapshot.entries = str(destination), sha, {}
         for row in tree['tree']:
@@ -215,9 +217,11 @@ def private_trees(env):
         request=urllib.request.Request('https://api.github.com/repos/reihlinstinct/parking-reports/git/trees/'+sha+'?recursive=1',
             headers={'Authorization':'Bearer '+env['BATCH_PRIVATE_CONTENTS_TOKEN'],
                      'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'})
-        with urllib.request.build_opener(NoRedirect()).open(request,timeout=45) as response:
-            raw=response.read(8*1024*1024+1)
-        tree=bounded_history_tree(raw);rows={}
+        from private_tree_read import read_complete_tree
+        def fetch_tree():
+            with urllib.request.build_opener(NoRedirect()).open(request,timeout=45) as response:
+                return response.read(8*1024*1024+1)
+        tree=read_complete_tree(fetch_tree,bounded_history_tree);rows={}
         for row in tree['tree']:
             if row['type']=='tree':continue
             need(row['mode'] in ('100644','100755') and row['type']=='blob' and
