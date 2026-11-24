@@ -63,6 +63,9 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                      isinstance(value.get('issue'),dict) and isinstance(value.get('record'),dict),
                      'issue journal schema unavailable')
                 binding=value['issue'];record=value['record']
+                need(record.get('schemaVersion')==1 and record.get('noReplay') is True and
+                     record.get('state') in {'reserved','creating','created','attaching','complete'},
+                     'issue journal state unavailable')
                 need(binding.get('issueIdentity')==PurePosixPath(path).stem,'issue journal identity mismatch')
                 need(binding.get('keyId')==key_id,'historical identity key version unavailable')
                 expected=bind(record['manifest'],key_id=key_id,seed=seed,kind=binding.get('kind'),

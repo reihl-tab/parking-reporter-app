@@ -10,6 +10,7 @@ from issue_claim_store import IssueClaim
 from issue_history_snapshot import scan
 from issue_writer_fence import WriterFence
 from live_batch_input import need
+from report_issue_identity import admit
 
 
 def execute(manifests,approvals,*,snapshots,photo_oids,key_id,seed,password,token,
@@ -29,6 +30,15 @@ def execute(manifests,approvals,*,snapshots,photo_oids,key_id,seed,password,toke
     def current_guard():
         guard();fence.check(*current_trees())
     done=results if results is not None else []
+    # Do not partially file a batch whose later case still needs a conscious Warning choice.
+    for m,a,state in zip(manifests,approvals,states):
+        binding=a['admission']
+        admission=admit(kind=a['kind'],original_sha=m['originals'][0]['sha256'],
+            identity=binding['issueIdentity'],manifest_sha=binding['manifestSha256'],
+            evidence_snapshot=state['snapshot'],evidence_reused=state['reused'],
+            same_issue_held=state['sameIssueHeld'],acknowledgment=binding.get('acknowledgment'))
+        if not admission['mayReserve']:
+            return dict(outcome='warning',warning=admission['warning'],completed=done)
     for m,a,state in zip(manifests,approvals,states):
         def factory(identity):
             return IssueClaim(identity,token,password,dict(a['admission'],stableIssueId=a['stableIssueId'],keyId=key_id),opener=opener,acknowledged=fence.acknowledge)
