@@ -40,5 +40,6 @@ class ProbeTests(unittest.TestCase):
   for absent in ['REPORTER_','J106_','VPN_','contents: write','issues: write','approved_batch_worker.py']:
    self.assertNotIn(absent,text)
   self.assertIn("github.ref == 'refs/heads/main'",text)
+  self.assertIn("environment: submission-no-review",text)
 
 if __name__=='__main__':unittest.main()
