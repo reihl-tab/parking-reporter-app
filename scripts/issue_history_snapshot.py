@@ -36,9 +36,10 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
         for path,(mode,kind,oid,size) in sorted(snapshot.entries.items()):
             scope=path.startswith(SCOPES)
             claim=path.startswith('api-trials/') and path.endswith('.aesgcm')
+            issue=path.startswith('api-issues/') and path.endswith('.aesgcm')
             document=path.endswith('.json') and (scope or '/' not in path) and path!='addresses.json'
             # New identity journals need a dedicated authenticated reader before activation.
-            need(not path.startswith('api-issues/'), 'issue journal adapter unavailable')
+            need(not path.startswith('api-issues/') or issue, 'issue journal path unavailable')
             need(path!='journal/live-batch.sqlite.aesgcm','live journal unresolved')
             photo=scope and path.lower().endswith(PHOTOS) and oid in set(photo_oids.values())
             if photo:
@@ -47,15 +48,28 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                      'historical photo object mismatch')
                 # Require its folder's canonical pair, even if the JSON omitted the hash.
                 relevant.append((index,path,None));rows.append([index,path,oid]);continue
-            if not(claim or document): continue
+            if not(claim or issue or document): continue
             need(mode in ('100644','100755') and kind=='blob' and 0<=size<=1024*1024,'history object refused')
             total+=size;need(total<=MAX_TOTAL,'history capacity refused')
             raw=snapshot.read(path,1024*1024)
-            decoded=decrypt_claim(raw,password) if claim else raw
+            decoded=decrypt_claim(raw,password) if claim or issue else raw
             value=json.loads(decoded,object_pairs_hook=no_duplicates,
                              parse_constant=lambda _:(_ for _ in ()).throw(ValueError('invalid history')))
             hit=contains(value,wanted) or (claim and PurePosixPath(path).stem in wanted)
             rows.append([index,path,oid])
+            if issue:
+                need(isinstance(value,dict) and value.get('schemaVersion')==3 and value.get('noReplay') is True and
+                     isinstance(value.get('issue'),dict) and isinstance(value.get('record'),dict),
+                     'issue journal schema unavailable')
+                binding=value['issue'];record=value['record']
+                need(binding.get('issueIdentity')==PurePosixPath(path).stem,'issue journal identity mismatch')
+                # Existing issue holds regardless of receipt/completion state. A malformed
+                # relevant record is never interpreted as permission to create another one.
+                if PurePosixPath(path).stem==current_identity:
+                    claim_results.append(dict(sameIssueHeld=True))
+                if hit and PurePosixPath(path).stem!=current_identity:
+                    need(False,'different historical issue requires identity recomputation')
+                continue
             if not hit: continue
             if claim and PurePosixPath(path).stem==original_sha:
                 result=inspect(raw,password,original_sha,current_identity,key_id=key_id,seed=seed)
