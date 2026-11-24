@@ -8,7 +8,12 @@ import java.nio.charset.StandardCharsets
  * One process-wide + OS file lock protects create-only identity reservations across instances.
  * No network, retries, reset, delete, overwrite or resume operation exists here.
  */
-class IssueReservationStore(private val root: File) {
+class IssueReservationStore internal constructor(
+    private val root: File,
+    private val syncDirectory: (File) -> Unit,
+) {
+    constructor(root: File) : this(root, ::forceDirectory)
+
     data class Hold(val identity: String, val reportId: String, val manifestSha256: String)
     sealed interface Result {
         data class Reserved(val hold: Hold) : Result
@@ -26,14 +31,19 @@ class IssueReservationStore(private val root: File) {
         // unsynced ancestor chain. Sync even an existing root's parent on retry after failure.
         val parent = root.absoluteFile.parentFile ?: error("issue store parent unavailable")
         require(parent.isDirectory && !java.nio.file.Files.isSymbolicLink(parent.toPath()))
-        check(root.isDirectory || root.mkdir())
+        check(root.isDirectory || root.mkdir() || root.isDirectory)
         syncDirectory(parent)
         val lockFile = File(root, ".lock")
         require(!java.nio.file.Files.isSymbolicLink(lockFile.toPath()))
         RandomAccessFile(lockFile, "rw").use { lock -> lock.channel.lock().use {
             val target = File(root, "$identity.hold")
             require(!java.nio.file.Files.isSymbolicLink(target.toPath()))
-            if (target.exists()) return@synchronized Result.Held(read(target, identity))
+            if (target.exists()) {
+                // Retry must complete the persistence barrier that a previous call may have
+                // failed after CREATE_NEW. Never acknowledge a hold before this succeeds.
+                syncDirectory(root)
+                return@synchronized Result.Held(read(target, identity))
+            }
             val hold = Hold(identity, reportId, manifestSha256)
             // CREATE_NEW is authoritative. A partial file after write/ack loss holds; it is never
             // automatically removed, even if decode fails on the next call.
@@ -49,9 +59,6 @@ class IssueReservationStore(private val root: File) {
             Result.Reserved(hold)
         } }
     }
-    private fun syncDirectory(directory: File) {
-        java.nio.channels.FileChannel.open(directory.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) }
-    }
     private fun read(file: File, identity: String): Hold {
         check(file.isFile && file.length() in 1..1024) { "issue hold unavailable; reconcile" }
         val fields = file.readText(StandardCharsets.UTF_8).split('\n')
@@ -62,6 +69,9 @@ class IssueReservationStore(private val root: File) {
         return Hold(fields[0], fields[1], fields[2])
     }
     companion object {
+        private fun forceDirectory(directory: File) {
+            java.nio.channels.FileChannel.open(directory.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) }
+        }
         private val monitor = Any()
         private val hash = Regex("[a-f0-9]{64}")
     }

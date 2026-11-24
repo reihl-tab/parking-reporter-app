@@ -63,4 +63,41 @@ class IssueReservationStoreTest {
             assertFalse(root.exists())
         } finally { parent.deleteRecursively() }
     }
+    @Test fun failedRootSyncMustBeRetriedBeforeHeldAcknowledgment() {
+        val parent = Files.createTempDirectory("synthetic-sync-retry-").toFile()
+        val root = File(parent, "holds")
+        var failRoot = true
+        val calls = mutableListOf<File>()
+        val store = IssueReservationStore(root) { directory ->
+            calls.add(directory)
+            if (directory == root && failRoot) throw java.io.IOException("synthetic fsync failure")
+        }
+        try {
+            assertThrows(java.io.IOException::class.java) { store.reserve("a".repeat(64), "synthetic", "b".repeat(64)) }
+            val target = File(root, "a".repeat(64) + ".hold")
+            val bytes = target.readBytes()
+            calls.clear()
+            assertThrows(java.io.IOException::class.java) { store.reserve("a".repeat(64), "other", "c".repeat(64)) }
+            assertEquals(listOf(parent, root), calls)
+            assertArrayEquals(bytes, target.readBytes())
+            failRoot = false
+            calls.clear()
+            val result = store.reserve("a".repeat(64), "other", "c".repeat(64)) as IssueReservationStore.Result.Held
+            assertEquals("synthetic", result.hold.reportId)
+            assertEquals(listOf(parent, root), calls)
+            assertArrayEquals(bytes, target.readBytes())
+        } finally { parent.deleteRecursively() }
+    }
+    @Test fun firstRootCreationLostRaceAcceptsTheNowExistingDirectory() {
+        val parent = Files.createTempDirectory("synthetic-root-race-").toFile()
+        val root = object : File(parent, "holds") {
+            override fun mkdir(): Boolean {
+                assertTrue(super.mkdir()) // another process wins after the first isDirectory check
+                return false
+            }
+        }
+        try {
+            assertTrue(IssueReservationStore(root).reserve("a".repeat(64), "synthetic", "b".repeat(64)) is IssueReservationStore.Result.Reserved)
+        } finally { parent.deleteRecursively() }
+    }
 }
