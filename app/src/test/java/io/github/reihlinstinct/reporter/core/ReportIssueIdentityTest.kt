@@ -43,4 +43,25 @@ class ReportIssueIdentityTest {
             assertThrows(IllegalArgumentException::class.java) { issue(category = category) }
         }
     }
+    @Test fun fixedNonvehicleCrossLanguageVectorAndEveryWarningBinding() {
+        assertEquals("34fe6e36f0c00981ebe71958c247b3345769ebe7d8a7d25becbb8426d1b08b69", issue())
+        val k = ReportIssueIdentity.Kind.NONVEHICLE
+        val ack = ReportIssueIdentity.admit(k, photo, issue(), "b".repeat(64), "c".repeat(64), true, false).warning!!
+        for (values in listOf(
+            listOf("d".repeat(64), issue(), "b".repeat(64), "c".repeat(64)),
+            listOf(photo, issue("second-issue"), "b".repeat(64), "c".repeat(64)),
+            listOf(photo, issue(), "d".repeat(64), "c".repeat(64)),
+            listOf(photo, issue(), "b".repeat(64), "d".repeat(64))
+        )) assertFalse(ReportIssueIdentity.admit(k, values[0], values[1], values[2], values[3], true, false, ack).mayReserve)
+    }
+    @Test fun malformedInputsRefuse() {
+        for ((hash, key, id, category) in listOf(
+            listOf("a".repeat(63), "test-v1", "synthetic", "1280"),
+            listOf(photo, "bad key", "synthetic", "1280"),
+            listOf(photo, "test-v1", "bad/issue", "1280"),
+            listOf(photo, "test-v1", "synthetic", "12x")
+        )) assertThrows(IllegalArgumentException::class.java) {
+            ReportIssueIdentity.identity(hash, key, seed, ReportIssueIdentity.Kind.NONVEHICLE, category, issueId = id)
+        }
+    }
 }

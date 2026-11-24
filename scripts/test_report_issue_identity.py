@@ -49,4 +49,15 @@ class CanonicalCategoryRegression(unittest.TestCase):
    with self.subTest(category=category), self.assertRaises(ValueError):
     issue_identity('a'*64,key_id='synthetic',seed=b'x'*32,kind='nonvehicle',category=category,issue_id='synthetic')
 
+class CrossLanguageRegression(unittest.TestCase):
+ def test_fixed_nonvehicle_vector(self):
+  from report_issue_identity import issue_identity
+  self.assertEqual('34fe6e36f0c00981ebe71958c247b3345769ebe7d8a7d25becbb8426d1b08b69',
+   issue_identity('a'*64,key_id='test-v1',seed=bytes(range(32)),kind='nonvehicle',category='1280',issue_id='synthetic-issue'))
+ def test_malformed_inputs_refuse(self):
+  from report_issue_identity import issue_identity
+  good=dict(original_sha='a'*64,key_id='test-v1',seed=bytes(range(32)),kind='nonvehicle',category='1280',issue_id='synthetic-issue')
+  for change in [dict(original_sha='a'*63),dict(key_id='bad key'),dict(issue_id='bad/issue'),dict(category='12x')]:
+   with self.subTest(change=change), self.assertRaises(ValueError): issue_identity(**dict(good,**change))
+
 if __name__=='__main__':unittest.main()

@@ -46,4 +46,21 @@ class IssueReservationStoreTest {
             assertTrue(store.reserve("c".repeat(64),"synthetic-two","b".repeat(64)) is IssueReservationStore.Result.Reserved)
         } finally { dir.deleteRecursively() }
     }
+    @Test fun firstRootCreationAndReopenRetainHold() {
+        val parent = Files.createTempDirectory("synthetic-new-parent-").toFile()
+        try {
+            val root = File(parent, "new-issue-store")
+            assertFalse(root.exists())
+            assertTrue(IssueReservationStore(root).reserve("a".repeat(64), "synthetic", "b".repeat(64)) is IssueReservationStore.Result.Reserved)
+            assertTrue(IssueReservationStore(root).reserve("a".repeat(64), "synthetic", "b".repeat(64)) is IssueReservationStore.Result.Held)
+        } finally { parent.deleteRecursively() }
+    }
+    @Test fun missingParentNeverCreatesUnsyncedAncestorChain() {
+        val parent = Files.createTempDirectory("synthetic-parent-missing-").toFile()
+        try {
+            val root = File(parent, "missing/new-issue-store")
+            assertThrows(IllegalArgumentException::class.java) { IssueReservationStore(root).reserve("a".repeat(64), "synthetic", "b".repeat(64)) }
+            assertFalse(root.exists())
+        } finally { parent.deleteRecursively() }
+    }
 }

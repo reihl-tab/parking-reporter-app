@@ -55,7 +55,7 @@ class CanonicalReservationRegression(unittest.TestCase):
    p=Ports();p.manifest['report']['subjectCode']=category
    admission=dict(issueIdentity='d'*64,kind='nonvehicle',manifestSha256=hashlib.sha256(canonical(p.manifest).encode()).hexdigest())
    calls=[]
-   with self.subTest(category=category),self.assertRaises(ValueError):
+   with self.subTest(category=category),self.assertRaisesRegex(ValueError, "noncanonical category refused"):
     execute(p.manifest,'d'*64,admission,p.factory,p,p.guard,'synthetic-run',lambda *args:calls.append('legacy'))
    self.assertEqual([],p.events);self.assertEqual([],calls);self.assertFalse(p.slots)
 

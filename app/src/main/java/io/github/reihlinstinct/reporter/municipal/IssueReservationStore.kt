@@ -22,7 +22,12 @@ class IssueReservationStore(private val root: File) {
         require(hash.matches(identity) && hash.matches(manifestSha256))
         require(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,119}").matches(reportId))
         require(!java.nio.file.Files.isSymbolicLink(root.toPath()))
-        check(root.isDirectory || root.mkdirs())
+        // The adapter supplies an existing app-private parent. Do not recursively create an
+        // unsynced ancestor chain. Sync even an existing root's parent on retry after failure.
+        val parent = root.absoluteFile.parentFile ?: error("issue store parent unavailable")
+        require(parent.isDirectory && !java.nio.file.Files.isSymbolicLink(parent.toPath()))
+        check(root.isDirectory || root.mkdir())
+        syncDirectory(parent)
         val lockFile = File(root, ".lock")
         require(!java.nio.file.Files.isSymbolicLink(lockFile.toPath()))
         RandomAccessFile(lockFile, "rw").use { lock -> lock.channel.lock().use {
@@ -40,9 +45,12 @@ class IssueReservationStore(private val root: File) {
                 channel.force(true)
             }
             // Directory sync is part of acknowledged persistence. Failure leaves the hold in place.
-            java.nio.channels.FileChannel.open(root.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) }
+            syncDirectory(root)
             Result.Reserved(hold)
         } }
+    }
+    private fun syncDirectory(directory: File) {
+        java.nio.channels.FileChannel.open(directory.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) }
     }
     private fun read(file: File, identity: String): Hold {
         check(file.isFile && file.length() in 1..1024) { "issue hold unavailable; reconcile" }
