@@ -20,10 +20,18 @@ def contains(value, wanted):
     return False
 
 
-def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, key_id, seed):
+def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, key_id, seed, photo_oids):
     need(len(snapshots)==2 and all(isinstance(s,Snapshot) for s in snapshots), 'both immutable snapshots required')
     need('ledger.json' in snapshots[1].entries, 'legacy ledger missing')
     wanted={original_sha,outgoing_sha};rows=[];total=0;claim_results=[];relevant=[]
+    need(set(photo_oids)==wanted and all(isinstance(x,str) and len(x)==40 and
+         all(c in '0123456789abcdef' for c in x) for x in photo_oids.values()),
+         'validated photo object ids required')
+    for snapshot in snapshots:
+        _,ledger=snapshot.document('ledger.json') if 'ledger.json' in snapshot.entries else (None,None)
+        if ledger is not None:
+            need(ledger.get('version')==1 and isinstance(ledger.get('reports'),dict) and
+                 isinstance(ledger.get('photos'),dict),'legacy ledger schema unavailable')
     for index,snapshot in enumerate(snapshots):
         for path,(mode,kind,oid,size) in sorted(snapshot.entries.items()):
             scope=path.startswith(SCOPES)
@@ -32,6 +40,13 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
             # New identity journals need a dedicated authenticated reader before activation.
             need(not path.startswith('api-issues/'), 'issue journal adapter unavailable')
             need(path!='journal/live-batch.sqlite.aesgcm','live journal unresolved')
+            photo=scope and path.lower().endswith(PHOTOS) and oid in set(photo_oids.values())
+            if photo:
+                need(mode in ('100644','100755') and kind=='blob','historical photo refused')
+                need(hashlib.sha256(snapshot.read(path,25*1024*1024)).hexdigest() in wanted,
+                     'historical photo object mismatch')
+                # Require its folder's canonical pair, even if the JSON omitted the hash.
+                relevant.append((index,path,None));rows.append([index,path,oid]);continue
             if not(claim or document): continue
             need(mode in ('100644','100755') and kind=='blob' and 0<=size<=1024*1024,'history object refused')
             total+=size;need(total<=MAX_TOTAL,'history capacity refused')
@@ -70,7 +85,7 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
         matching=[r for r in authenticated if r==receipt]
         need(len(matching)>=1,'archive receipt not authenticated')
         binding=correlate(report,receipt,matching[0],original_sha)
-        if path not in {report_path,receipt_path}:
+        if path not in {report_path,receipt_path} and value is not None:
             need(PurePosixPath(path).name=='summary-email.json' and
                  value.get('original_sha256')==original_sha and
                  value.get('canonical_webcase')==binding['webCase'],

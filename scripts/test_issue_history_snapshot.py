@@ -18,7 +18,7 @@ class SnapshotTests(unittest.TestCase):
    report=dict(original_sha256=sha,plate='1234567',municipal_subject=dict(code=1145),approved_description=m['report']['text'],status='submitted',submission=dict(status='accepted_photo_attached',case=receipt['case'],photo_attached=True))
    (root/'api-trials').mkdir();(root/'api-trials'/f'{sha}.aesgcm').write_bytes(encrypt_record(receipt,pw));folder=root/'reports/synthetic';folder.mkdir(parents=True)
    (folder/'report.json').write_text(json.dumps(report));(folder/'receipt.json').write_text(json.dumps(receipt));(root/'ledger.json').write_text(json.dumps(dict(version=1,reports={},photos={})))
-   snap=commit();args=dict(key_id='synthetic',seed=bytes(range(32)))
+   snap=commit();args=dict(key_id='synthetic',seed=bytes(range(32)),photo_oids={sha:'a'*40,out:'b'*40})
    result=scan([snap,snap],sha,out,'f'*64,pw,**args);self.assertTrue(result['reused']);self.assertFalse(result['sameIssueHeld'])
    (folder/'unknown.json').write_text(json.dumps(dict(original_sha256=sha)))
    changed=commit()
