@@ -14,6 +14,8 @@ import approved_batch_worker as worker
 
 class EntryTests(unittest.TestCase):
  def test_actual_worker_two_shared_issues_prepare_once_exact_receipts(self):
+  old_umask=os.umask(0o077)
+  self.addCleanup(os.umask,old_umask)
   with tempfile.TemporaryDirectory() as td:
    root=Path(td);repo=root/'history';repo.mkdir();subprocess.run(['git','init','-q',str(repo)],check=True)
    m,pin,files=case(1,'1280',1);old=copy.deepcopy(m);old['report'].update(subjectCode='1145',plate='1234567')
