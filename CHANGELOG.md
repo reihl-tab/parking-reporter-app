@@ -6,6 +6,64 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-11-24
+
+### Features
+
+- feat: explicit journaled attachment-only continuation for accepted case (dc2666c)
+- feat: add main-only read-only encrypted input diagnosis (651f890)
+- feat: classify authenticated old claim slots without releasing logical holds (1d93d4c)
+- feat: bind inactive CI issue admission to actual normalized report inputs (b3986d0)
+- feat: additive durable logical issue reservations for native and CI (675eab3)
+- feat: define plate-aware issue identity and nonparking reuse Warning policy (6631bd2)
+
+### Fixes
+
+- fix: retain encrypted attachment preparation phase diagnostics (0abbfe2)
+- fix: load VPN module and retain acknowledged partial append evidence (6c5b601)
+- fix: recheck expiry and route after durable append intent (d465b89)
+- fix: bind read-only diagnosis to existing credential environment (37aaddc)
+- fix: admit authenticated issue reuse and fetch complete relevant photo folders (8c2e4e6)
+- fix: stage explicit shared nonparking issue evidence without vehicle-only grouping (19926b1)
+- fix: preflight actual batch bridge once before per-issue reservations (fb22a38)
+- fix: complete held reservation persistence barrier on retry (3436b18)
+- fix: sync reservation root parent and expand identity regressions (31db4fe)
+- fix: reject noncanonical municipal category identity aliases (698b280)
+- fix(submission): fail closed on journal and contact uncertainty (#751) (8cd5cab)
+
+### Other changes
+
+- Merge pull request #867 from reihlinstinct/fix/append-preparation-diagnostics (1ab1bc9)
+- Merge pull request #863 from reihlinstinct/feat/approved-late-photo-append (bf97056)
+- Merge pull request #859 from reihlinstinct/fix/diagnostic-environment-scope (d4c7fbc)
+- Merge pull request #845 from reihlinstinct/diagnose-bound-batch-input (1bf6050)
+- Merge pull request #837 from reihlinstinct/report-ci-bound-issue-input (4c7acc9)
+- merge: qualify guarded issue correction on reviewed current main (9db0610)
+- Merge pull request #834 from reihlinstinct/integrate-reviewed-identity-core (5ecd4b3)
+- Merge pull request #836 from reihlinstinct/review-finding-issue-gate (4c6e39f)
+- test: restore process umask after actual worker entrypoint regression (f85a256)
+- test: qualify actual worker entrypoint through shared staging batch protocol and receipts (3d521e6)
+- docs: bound CI issue route custody history and activation requirements (32af3fb)
+- ci: verify nonmaterial review findings against proposed-fix issues (01a32a8)
+- Merge commit '3436b187be75c1cd86453e3798b4fa9369b9ca84' into report-ci-bound-issue-input (caa185a)
+- test: authenticate uncertain issue holds and refuse changed stable identities (4c69aae)
+- test: require all batch warnings settled before effects and run CI issue regressions (6ac7009)
+- wip: persist and recompute historical issue key and stable-id bindings (610634d)
+- wip: wire explicit CI issue package through existing guarded VPN batch worker (0bea1e8)
+- merge: qualify reviewed identity core with durable journal main (ec635dc)
+- wip: exercise real snapshot to fenced issue CAS controller end to end offline (1fe460a)
+- wip: fence complete private tree identities around exact acknowledged issue writes (eb576ac)
+- test: additive issue journal exact CAS and uncertainty poison (a19d789)
+- wip: validate explicit versioned CI issue packages using exact photo checks (282a614)
+- Merge pull request #815 from reihlinstinct/fix/journal-schema-751 (ece60d3)
+- wip: bind CI controller and fail closed on incomplete history states (0719c13)
+- wip: domain-separate existing CI custody and additive issue journal transport (5e6a4c7)
+- wip: require photo object correlation and validate legacy ledger shape (2ce3b57)
+- wip: correlate exact authenticated archive pairs and refuse unknown aliases (ee1cdc0)
+- wip: correlate exact archive receipts with authenticated canonical claim slots (dbf97a5)
+- wip: fail closed over immutable snapshot aliases pending exact correlation (52ab4d0)
+- test: distinguish normalize rejection from canonical guard refusal (37825a4)
+
 ## [0.57.0] - 2026-11-23
 
 ### Features
