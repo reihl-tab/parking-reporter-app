@@ -29,6 +29,11 @@ class SourceTest(unittest.TestCase):
 
     def test_main_new_owner_dispatch_requires_exact_green_source_no_branch_or_pr(self):self.guard()
 
+    def test_issue_dispatch_keeps_main_source_and_writer_fence(self):
+        self.guard({'BATCH_CONFIRM':'FILE_APPROVED_ISSUE_BATCH_ONCE'})
+        with self.assertRaises(ValueError):self.guard({'BATCH_CONFIRM':'FILE_APPROVED_ISSUE_BATCH_ONCE','TRIAL_OTHER_WRITERS_FENCED':'NO'})
+        with self.assertRaises(ValueError):self.guard({'BATCH_CONFIRM':'FILE_APPROVED_ISSUE_BATCH_ONCE','GITHUB_REF':'refs/heads/feature'})
+
     def test_fork_pr_mirror_rerun_wrong_actor_and_unfenced_refused(self):
         for k,v in [('GITHUB_REPOSITORY','other/fork'),('GITHUB_REPOSITORY_ID','other'),
                     ('GITHUB_EVENT_NAME','pull_request'),('GITHUB_EVENT_NAME','workflow_run'),
@@ -165,6 +170,14 @@ class ReceiptPreservationTest(unittest.TestCase):
 
 
 class HistoryReadinessTest(unittest.TestCase):
+    def test_private_fence_tree_refuses_truncation_before_comparison(self):
+        import io,json
+        tree=dict(truncated=True,tree=[dict(path='synthetic',mode='100644',type='blob',sha='a'*40)])
+        with patch.object(w,'private_heads',return_value=['b'*40,'c'*40]), patch.object(w.urllib.request,'build_opener') as opener:
+            opener.return_value.open.side_effect=lambda *a,**k:io.BytesIO(json.dumps(tree).encode())
+            with self.assertRaisesRegex(ValueError,'history metadata refused'):
+                w.private_trees(dict(BATCH_PRIVATE_CONTENTS_TOKEN='synthetic'))
+
     def parse(self, raw):
         import contextlib,io
         out=io.StringIO()
