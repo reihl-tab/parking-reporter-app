@@ -25,3 +25,9 @@ A separate explicit continuation needs independently verified proof binding:
 Missing logs, missing artifacts, response absence by itself, a missing receipt email, a mutable branch or a self-asserted approval must never constitute this proof.
 
 After that proof is accepted through normal independent review, a continuation should preserve the same issue identity and claim, append an encrypted recovery-attempt record with exact old revision and evidence digests, and use compare-and-swap. It must not clear the old history or invent a new issue. The final full guard must still run immediately before municipal create. If that guard or its persistence is uncertain, keep the issue held. No automatic continuation or retry is introduced here.
+
+## State-machine proof, not response-absence inference
+
+In the exact failed single-case source, `perform` persists `creating` and then runs a guard before `api.create`. After create returns an attachable receipt it persists `created`, then `attaching`, before the next guard. Either persistence failure terminates with the claim failure, not a private-tree refusal; it cannot proceed to a later guard. The API create adapter itself does not invoke the private-tree reader. Consequently an unchanged durable `creating` claim together with this terminal fixed private-tree refusal selects the pre-create guard, provided the complete source/log/artifact/claim provenance is independently established. This reasoning does not cover a timeout from municipal create or claim persistence, and must not be generalized to other failures or multi-case runs.
+
+`test_issue_precreate_boundary.py` exercises the pre-create refusal, the later attaching guard, both intervening persistence failures, an uncertain municipal create, and successful completion. These synthetic tests support source review; they do not authenticate any historical evidence or authorize a continuation.
