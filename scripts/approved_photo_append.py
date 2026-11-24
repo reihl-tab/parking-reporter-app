@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import zipfile
 import urllib.request
 from datetime import datetime, timezone
@@ -87,7 +88,13 @@ def main():
             p=root/path;p.parent.mkdir(mode=0o700,exist_ok=True);p.write_bytes(data)
         # One durable slot per target case: another plan cannot silently bypass an uncertain append.
         identity=hashlib.sha256(json.dumps(plan['case'],sort_keys=True).encode()).hexdigest()
-        journal=PrivateTrialClaim(identity,env['BATCH_PRIVATE_CONTENTS_TOKEN'],env['TRIAL_DATA_KEY'].encode());journal.url='https://api.github.com/repos/reihlinstinct/parking-reports/contents/api-photo-appends/'+identity+'.aesgcm'
+        remote=PrivateTrialClaim(identity,env['BATCH_PRIVATE_CONTENTS_TOKEN'],env['TRIAL_DATA_KEY'].encode());remote.url='https://api.github.com/repos/reihlinstinct/parking-reports/contents/api-photo-appends/'+identity+'.aesgcm'
+        class EvidenceJournal:
+            def save(self, record):
+                remote.save(record)
+                (root/'result.json.enc').write_bytes(encrypt_record(record,env['TRIAL_DATA_KEY'].encode()))
+        journal=EvidenceJournal()
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from trial.l2tp import verify_municipal_routes
         def guard():source_guard(env);verify_municipal_routes()
         cp=Path('app/build/batch-bridge/classpath.txt').read_text().strip()
