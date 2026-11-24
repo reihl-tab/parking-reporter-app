@@ -1,0 +1,18 @@
+"""Inactive additive encrypted issue journal using the existing create-only CAS transport.
+
+Never writes old api-trials original claims. Unknown persistence poisons the inherited
+instance; no retry, resume, delete or overwrite of an existing issue is available.
+"""
+import copy
+from supervised_api_trial import PrivateTrialClaim, FIXED_REPOSITORY
+from live_batch_input import need
+
+class IssueClaim:
+    def __init__(self, identity, token, password, binding, opener=None):
+        need(isinstance(binding,dict) and binding.get('issueIdentity')==identity,
+             'issue journal binding refused')
+        self.binding=copy.deepcopy(binding)
+        self.claim=PrivateTrialClaim(identity,token,password,opener=opener)
+        self.claim.url='https://api.github.com/repos/'+FIXED_REPOSITORY+'/contents/api-issues/'+identity+'.aesgcm'
+    def save(self,record):
+        self.claim.save(dict(schemaVersion=3,noReplay=True,issue=self.binding,record=copy.deepcopy(record)))
