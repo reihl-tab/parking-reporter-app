@@ -10,6 +10,7 @@ from approved_batch_history import decrypt_claim, PHOTOS, SCOPES, MAX_TOTAL
 from audit_legacy_history import Snapshot
 from live_batch_input import need, no_duplicates
 from issue_claim_history import inspect
+from issue_archive_alias import correlate
 
 
 def contains(value, wanted):
@@ -47,8 +48,41 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
             else:
                 # Until exact report/receipt/ledger alias correlation is implemented, refuse
                 # rather than treating a known hash or matching folder as harmless evidence.
-                relevant.append(path)
-    need(not relevant,'legacy archive aliases unresolved')
+                relevant.append((index,path,value))
+    # Resolve only exact archived complete records against authenticated slots. Unknown
+    # aliases, app journals and ledger pointers still refuse rather than infer equivalence.
+    authenticated=[]
+    for snapshot in snapshots:
+        path='api-trials/'+original_sha+'.aesgcm'
+        if path not in snapshot.entries: continue
+        value=json.loads(decrypt_claim(snapshot.read(path,1024*1024),password),object_pairs_hook=no_duplicates)
+        authenticated.extend(value['cases'].values() if value.get('schemaVersion')==2 else [value])
+    for index,path,value in relevant:
+        parent=PurePosixPath(path).parent
+        need(str(parent).startswith('reports/') and len(parent.parts)==2,
+             'legacy archive aliases unresolved')
+        snapshot=snapshots[index]
+        report_path=str(parent/'report.json');receipt_path=str(parent/'receipt.json')
+        need(report_path in snapshot.entries and receipt_path in snapshot.entries,
+             'archive canonical pair missing')
+        report=json.loads(snapshot.read(report_path),object_pairs_hook=no_duplicates)
+        receipt=json.loads(snapshot.read(receipt_path),object_pairs_hook=no_duplicates)
+        matching=[r for r in authenticated if r==receipt]
+        need(len(matching)>=1,'archive receipt not authenticated')
+        binding=correlate(report,receipt,matching[0],original_sha)
+        if path not in {report_path,receipt_path}:
+            need(PurePosixPath(path).name=='summary-email.json' and
+                 value.get('original_sha256')==original_sha and
+                 value.get('canonical_webcase')==binding['webCase'],
+                 'ancillary archive alias unresolved')
+        # Every tracked photo in that folder must match authenticated evidence. Never
+        # assume an unrelated image under an accepted report is harmless.
+        originals={x['sha256'] for x in receipt['manifest']['originals']}
+        outgoing={x['sha256'] for x in receipt['manifest']['report']['photos']}
+        for photo_path,entry in snapshot.entries.items():
+            if PurePosixPath(photo_path).parent!=parent or not photo_path.lower().endswith(PHOTOS): continue
+            need(hashlib.sha256(snapshot.read(photo_path,25*1024*1024)).hexdigest() in originals|outgoing,
+                 'archive photo not authenticated')
     need(bool(claim_results),'authenticated original claim missing')
     digest=hashlib.sha256(json.dumps(dict(commits=[s.commit for s in snapshots],rows=rows),
         sort_keys=True,separators=(',',':')).encode()).hexdigest()

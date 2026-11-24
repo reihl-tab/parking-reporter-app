@@ -1,0 +1,27 @@
+import unittest,tempfile,subprocess,json,hashlib
+from pathlib import Path
+from audit_legacy_history import Snapshot
+from issue_history_snapshot import scan
+from supervised_api_trial import encrypt_record
+from test_approved_report import fixture
+
+class SnapshotTests(unittest.TestCase):
+ def test_complete_pair_and_unknown_alias_refuses(self):
+  with tempfile.TemporaryDirectory() as root:
+   root=Path(root);subprocess.run(['git','init','-q',str(root)],check=True)
+   def commit():
+    subprocess.run(['git','-C',str(root),'add','.'],check=True)
+    subprocess.run(['git','-C',str(root),'-c','user.name=Synthetic','-c','user.email=synthetic@example.invalid','commit','-qm','synthetic'],check=True)
+    return Snapshot(root,subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True).strip())
+   m=fixture(count=1,category='1145')[0];m['report']['plate']='1234567';sha=m['originals'][0]['sha256'];out=m['report']['photos'][0]['sha256'];pw=b'synthetic-password'
+   receipt=dict(schemaVersion=1,noReplay=True,manifest=m,state='complete',photosAttached=True,case=dict(WebCaseIdInCRM='synthetic'))
+   report=dict(original_sha256=sha,plate='1234567',municipal_subject=dict(code=1145),approved_description=m['report']['text'],status='submitted',submission=dict(status='accepted_photo_attached',case=receipt['case'],photo_attached=True))
+   (root/'api-trials').mkdir();(root/'api-trials'/f'{sha}.aesgcm').write_bytes(encrypt_record(receipt,pw));folder=root/'reports/synthetic';folder.mkdir(parents=True)
+   (folder/'report.json').write_text(json.dumps(report));(folder/'receipt.json').write_text(json.dumps(receipt));(root/'ledger.json').write_text(json.dumps(dict(version=1,reports={},photos={})))
+   snap=commit();args=dict(key_id='synthetic',seed=bytes(range(32)))
+   result=scan([snap,snap],sha,out,'f'*64,pw,**args);self.assertTrue(result['reused']);self.assertFalse(result['sameIssueHeld'])
+   (folder/'unknown.json').write_text(json.dumps(dict(original_sha256=sha)))
+   changed=commit()
+   with self.assertRaises(ValueError):scan([changed,changed],sha,out,'f'*64,pw,**args)
+
+if __name__=='__main__':unittest.main()
