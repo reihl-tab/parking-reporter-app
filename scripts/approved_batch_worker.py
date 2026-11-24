@@ -236,10 +236,10 @@ def main():
         issue = env.get('BATCH_CONFIRM') == 'FILE_APPROVED_ISSUE_BATCH_ONCE'
         general = env.get('BATCH_CONFIRM') == 'FILE_APPROVED_REPORT_BATCH_ONCE'
         if issue:
-            from issue_batch_package import validate as validate_issue_package
+            from issue_batch_package import validate as validate_issue_package, stage_photos as stage_issue_photos
             import approved_report_batch as general_batch
             manifests,outgoing,trials,photo_oids,issue_approvals=validate_issue_package(root/'input.zip')
-            general_batch.stage_photos(root,manifests,outgoing)
+            stage_issue_photos(root,manifests,outgoing)
         elif general:
             # General route: any known numeric category, one or more photos per case.
             import approved_report_batch as general_batch
