@@ -20,6 +20,20 @@ class SnapshotTests(unittest.TestCase):
    (folder/'report.json').write_text(json.dumps(report));(folder/'receipt.json').write_text(json.dumps(receipt));(root/'ledger.json').write_text(json.dumps(dict(version=1,reports={},photos={})))
    snap=commit();args=dict(key_id='synthetic',seed=bytes(range(32)),photo_oids={sha:'a'*40,out:'b'*40})
    result=scan([snap,snap],sha,out,'f'*64,pw,**args);self.assertTrue(result['reused']);self.assertFalse(result['sameIssueHeld'])
+   from bound_issue_input import bind
+   current=fixture(count=1,category='1280')[0]
+   current['originals']=m['originals'];current['report']['photos']=m['report']['photos']
+   binding=bind(current,key_id='synthetic',seed=bytes(range(32)),kind='nonvehicle',stable_issue_id='synthetic-issue')
+   journal=dict(schemaVersion=3,noReplay=True,issue=dict(binding,stableIssueId='synthetic-issue',keyId='synthetic'),
+                record=dict(schemaVersion=1,noReplay=True,manifest=current,state='creating'))
+   (root/'api-issues').mkdir();(root/'api-issues'/(binding['issueIdentity']+'.aesgcm')).write_bytes(encrypt_record(journal,pw))
+   with_issue=commit()
+   self.assertTrue(scan([with_issue,with_issue],sha,out,binding['issueIdentity'],pw,**args)['sameIssueHeld'])
+   self.assertFalse(scan([with_issue,with_issue],sha,out,'f'*64,pw,**args)['sameIssueHeld'])
+   journal['issue']['stableIssueId']='other'
+   (root/'api-issues'/(binding['issueIdentity']+'.aesgcm')).write_bytes(encrypt_record(journal,pw))
+   corrupt_binding=commit()
+   with self.assertRaises(ValueError):scan([corrupt_binding,corrupt_binding],sha,out,'f'*64,pw,**args)
    (folder/'unknown.json').write_text(json.dumps(dict(original_sha256=sha)))
    changed=commit()
    with self.assertRaises(ValueError):scan([changed,changed],sha,out,'f'*64,pw,**args)
