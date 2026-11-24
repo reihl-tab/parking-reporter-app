@@ -1,0 +1,49 @@
+package io.github.reihlinstinct.reporter.municipal
+
+import java.nio.file.Files
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import org.junit.Assert.*
+import org.junit.Test
+
+class IssueReservationStoreTest {
+    @Test fun durableHoldSurvivesReopenAndChangedReportCannotReplaceIt() {
+        val dir = Files.createTempDirectory("synthetic-issue-").toFile()
+        try {
+            assertTrue(IssueReservationStore(dir).reserve("a".repeat(64), "synthetic-one", "b".repeat(64)) is IssueReservationStore.Result.Reserved)
+            val bytes = File(dir, "a".repeat(64)+".hold").readBytes()
+            val held = IssueReservationStore(dir).reserve("a".repeat(64), "synthetic-other", "c".repeat(64)) as IssueReservationStore.Result.Held
+            assertEquals("synthetic-one", held.hold.reportId)
+            assertArrayEquals(bytes, File(dir, "a".repeat(64)+".hold").readBytes())
+        } finally { dir.deleteRecursively() }
+    }
+    @Test fun concurrentSameIdentityHasOneReservation() {
+        val dir = Files.createTempDirectory("synthetic-issue-race-").toFile()
+        val pool = Executors.newFixedThreadPool(2); val start = CountDownLatch(1)
+        try {
+            val jobs = (0..1).map { index -> pool.submit<IssueReservationStore.Result> {
+                start.await(); IssueReservationStore(dir).reserve("a".repeat(64), "synthetic-$index", "b".repeat(64))
+            } }
+            start.countDown(); val outcomes = jobs.map { it.get() }
+            assertEquals(1, outcomes.count { it is IssueReservationStore.Result.Reserved })
+            assertEquals(1, outcomes.count { it is IssueReservationStore.Result.Held })
+        } finally { pool.shutdownNow(); dir.deleteRecursively() }
+    }
+    @Test fun corruptedOrPartialHoldNeverTurnsIntoFreshReservation() {
+        val dir = Files.createTempDirectory("synthetic-issue-corrupt-").toFile()
+        try {
+            val path = File(dir,"a".repeat(64)+".hold"); path.writeText("partial")
+            assertThrows(IllegalStateException::class.java) { IssueReservationStore(dir).reserve("a".repeat(64),"synthetic","b".repeat(64)) }
+            assertEquals("partial",path.readText())
+        } finally { dir.deleteRecursively() }
+    }
+    @Test fun distinctIssuesCanShareEvidenceWithoutSharingHold() {
+        val dir = Files.createTempDirectory("synthetic-issue-distinct-").toFile()
+        try {
+            val store = IssueReservationStore(dir)
+            assertTrue(store.reserve("a".repeat(64),"synthetic-one","b".repeat(64)) is IssueReservationStore.Result.Reserved)
+            assertTrue(store.reserve("c".repeat(64),"synthetic-two","b".repeat(64)) is IssueReservationStore.Result.Reserved)
+        } finally { dir.deleteRecursively() }
+    }
+}
