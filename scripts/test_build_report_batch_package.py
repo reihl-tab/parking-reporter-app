@@ -32,7 +32,7 @@ class PackageTests(unittest.TestCase):
 
     def make(self, spec=None):
         out = self.root / f'package-{len(list(self.root.glob("package-*")))}.zip'
-        return build.build(spec or self.spec, out, self.root)
+        return build.build(spec or self.spec, out, self.root, preflight=lambda reports: None)
 
     def test_round_trip_through_the_worker_validator(self):
         result = self.make()
