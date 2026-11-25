@@ -13,14 +13,14 @@ from live_batch_input import need
 
 def validate_reports(reports, classpath=None, java='java', runner=subprocess.run):
     cp_path = Path(__file__).resolve().parents[1] / 'app/build/batch-bridge/classpath.txt'
-    cp = cp_path.read_text().strip() if classpath is None else classpath
-    need(isinstance(cp, str) and bool(cp), 'offline production preflight unavailable')
     raw = json.dumps(reports, ensure_ascii=False, allow_nan=False).encode()
     need(len(raw) <= 1_048_576, 'offline preflight request too large')
     # Deliberately do not inherit tokens, reporter identity or municipal credentials.
     env = {key: os.environ[key] for key in ('PATH', 'JAVA_HOME') if key in os.environ}
     env.update(LANG='C.UTF-8', LC_ALL='C.UTF-8')
     try:
+        cp = cp_path.read_text().strip() if classpath is None else classpath
+        need(isinstance(cp, str) and bool(cp), 'offline production preflight unavailable')
         result = runner([java, '-cp', cp,
                          'io.github.reihlinstinct.reporter.municipal.ApprovedReportPreflight'],
                         input=raw, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

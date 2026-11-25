@@ -30,6 +30,40 @@ class Preflight(unittest.TestCase):
                 seen.extend(reports);raise ValueError('synthetic refusal')
             with self.assertRaises(ValueError):build.build(spec,out,root,preflight=refuse)
             self.assertEqual(len(seen),2);self.assertFalse(out.exists())
+    def test_missing_and_unreadable_classpath_are_constant_and_never_run(self):
+        import contextlib
+        import io
+        from unittest.mock import Mock
+        for error in (FileNotFoundError('/private/synthetic/classpath'), PermissionError('/private/synthetic/classpath')):
+            runner = Mock()
+            output = io.StringIO()
+            with patch.object(Path, 'read_text', side_effect=error), contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                with self.assertRaisesRegex(ValueError, '^offline production preflight unavailable$') as caught:
+                    validate_reports([], runner=runner)
+            self.assertNotIn('/private/', str(caught.exception))
+            self.assertEqual(output.getvalue(), '')
+            runner.assert_not_called()
+
+    def test_default_builder_real_jvm_shared_round_trip_and_refusals(self):
+        from test_build_report_batch_package import PackageTests
+        from approved_report_batch import validate_batch_package
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            helper = PackageTests(); helper.root = root
+            spec = helper.shared_spec(shared_outgoing=True)
+            out = root / 'real-shared.zip'
+            result = build.build(spec, out, root)
+            manifests, _, _, _, groups = validate_batch_package(result['path'])
+            self.assertEqual(len(manifests), 2)
+            self.assertEqual(groups, spec['sharedOriginals'])
+            for index, changes in enumerate((dict(plate='11-111-11'), dict(text='Missing vehicle identity.'))):
+                bad = copy.deepcopy(spec)
+                bad['cases'][0]['report'].update(changes)
+                refused = root / ('refused-%s.zip' % index)
+                with self.assertRaises(ValueError):
+                    build.build(bad, refused, root)
+                self.assertFalse(refused.exists())
+
     def test_actual_jvm_regular_police_cd_cc_use_shared_semantics(self):
         cp=Path(__file__).resolve().parents[1]/'app/build/batch-bridge/classpath.txt'
         self.assertTrue(cp.exists(),'compile strict production bridge before this test')
