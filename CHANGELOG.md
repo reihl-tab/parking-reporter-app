@@ -6,6 +6,25 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+## [0.58.1] - 2026-11-25
+
+### Fixes
+
+- fix(ci): run checksum-pinned Gitleaks CLI without licensed wrapper (#900) (6c9aa88)
+- fix: contain preflight classpath errors and prove real builder admission (a023c79)
+- fix(preflight): call shared production plate validation before packaging (1ff41a6)
+- fix: bound read-only private-tree JSON recovery without replaying held issues (8b47e38)
+
+### Other changes
+
+- build(deps): bump androidx.appfunctions:appfunctions (#883) (e0a9202)
+- build(deps): bump filelock from 4.2.10 to 4.2.12 (#873) (58b9f24)
+- Merge pull request #888 from reihlinstinct/fix/shared-production-preflight (8fa0f6c)
+- Merge pull request #887 from reihlinstinct/fix/reusable-own-case-read (eb6440f)
+- refactor(readonly): reuse bounded own-day case reader (2f4d824)
+- Merge pull request #869: bounded private-tree read recovery (6a94cbb)
+- test: distinguish pre-create history refusal from later held effects (9948576)
+
 ## [0.58.0] - 2026-11-24
 
 ### Features

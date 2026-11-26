@@ -241,6 +241,45 @@ class IssueLinkedReviewTest(unittest.TestCase):
                 self.assertFalse(self.result()); self.record['findings'][0][field] = old
 
 
+class DispositionRevocationRegression(IssueLinkedReviewTest):
+    def test_malformed_or_nonobject_trusted_record_revokes_earlier(self):
+        good = dict(id=200, user=dict(login='reihlinstinct', type='User'),
+            body=gate.DISPOSITION_PREFIX + self.json.dumps(self.record))
+        for malformed in ['{bad', 'null', '[]', '"text"', '42']:
+            bad = dict(id=201, user=good['user'], body=gate.DISPOSITION_PREFIX + malformed)
+            self.assertFalse(gate.issue_linked(self.r, HEAD, self.inline, [good, bad], self.issues, self.repo))
+            repaired = dict(good, id=202)
+            self.assertTrue(gate.issue_linked(self.r, HEAD, self.inline, [good, bad, repaired], self.issues, self.repo))
+            bad['user'] = dict(login='attacker', type='User')
+            self.assertTrue(gate.issue_linked(self.r, HEAD, self.inline, [good, bad], self.issues, self.repo))
+
+    def test_findings_inventory_101_refuses_and_100_accepts(self):
+        first = self.record['findings'][0]
+        self.record['findings'] = [dict(first, id='f' + str(n)) for n in range(99)] + [self.record['findings'][1]]
+        self.assertTrue(self.result())
+        self.record['findings'].append(dict(first, id='f100'))
+        self.assertFalse(self.result())
+
+    def test_live_snapshot_101_distinct_issues_refuses_before_issue_reads(self):
+        outer = self
+        record = dict(self.record, findings=[dict(issue=n) for n in range(1, 102)])
+        class Client:
+            statuses = []
+            def status(self, head, state, reason): self.statuses.append((head, state))
+            def api(self, path):
+                if path.startswith('/issues/'): raise AssertionError('No fetch above ceiling')
+                return dict(state='open', user={'login': 'reihlinstinct'}, base={'ref': 'main'}, head={'sha': HEAD})
+            def pages(self, path):
+                if path.endswith('/reviews'): return [outer.r]
+                if path == '/pulls/123/comments': return outer.inline
+                return [dict(id=200, user=dict(login='reihlinstinct'),
+                    body=gate.DISPOSITION_PREFIX + outer.json.dumps(record))]
+        client = Client()
+        with self.assertRaisesRegex(RuntimeError, 'issue limit'):
+            gate.update(client, 123)
+        self.assertEqual(client.statuses[-1], (HEAD, 'failure'))
+
+
 class DispositionLiveSnapshotTest(IssueLinkedReviewTest):
     def test_live_mapping_reads_actual_issue_and_revokes_changed_fix(self):
         outer = self
