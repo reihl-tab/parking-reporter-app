@@ -23,7 +23,12 @@ if (persistentPreviewSigning) {
 
 android {
     namespace = "io.github.reihlinstinct.reporter"
-    compileSdk = 37
+    // Compose 1.13 AAR metadata requires API 37.1. Runtime targeting stays 37.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
     defaultConfig {
         // Installed identity stays stable across the source namespace rename.
         applicationId = "il.sidewalks.reporter"

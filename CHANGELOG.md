@@ -6,6 +6,9 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+### Build
+- Compile against Android API 37.1 for Compose BOM 2026.11.01. Runtime target/minimum remain API 37/26; device acceptance is checked separately.
+
 ## [0.58.1] - 2026-11-25
 
 ### Fixes
