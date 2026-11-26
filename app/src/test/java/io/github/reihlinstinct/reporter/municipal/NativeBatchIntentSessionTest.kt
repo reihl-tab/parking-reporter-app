@@ -156,7 +156,7 @@ class NativeBatchIntentSessionTest {
             assertEquals(mapOf("r1" to first), s.acceptedReceipts())
         }
     }
-    @Test fun eachReceiptIdentifierMustBeCanonicalUuidAndWebMustBeUsable() {
+    @Test fun eachReceiptIdentifierMustBeCanonicalUuidAndAtLeastOneMustBeUsable() {
         val zero = "00000000-0000-0000-0000-000000000000"
         for (bad in listOf(ids.copy(crm = "bad"), ids.copy(web = "bad"), ids.copy(web = zero),
             ids.copy(crm = " " + zero), ids.copy(web = "ABCDEFAB-1111-4111-8111-111111111111"), ids.copy(crm = "000"))) {
@@ -166,6 +166,48 @@ class NativeBatchIntentSessionTest {
             assertEquals(2, p.requests.size)
             assertTrue(s.acceptedReceipts().isEmpty())
         }
+    }
+
+    @Test fun eitherUsableIdentifierIsDurablyRetainedBeforeAttachment() {
+        val zero = "00000000-0000-0000-0000-000000000000"
+        for (receipt in listOf(ids, NativeBatchIntentSession.CaseIds(ids.web, zero),
+            NativeBatchIntentSession.CaseIds(ids.web, secondIds.web))) {
+            val p = Port(); val s = NativeBatchIntentSession(listOf(registration()), p::save)
+            s.reserveAll(); s.beginCreate("r1", h, h, listOf(h)); s.created("r1", receipt)
+            assertEquals(mapOf("r1" to receipt), s.acceptedReceipts())
+            assertEquals("create-result", p.requests.last().operation)
+            assertEquals(receipt, p.requests.last().caseIds)
+            s.beginAttach("r1", receipt, 0, h); s.attached("r1", 0)
+            assertEquals(listOf("reserve", "create-intent", "create-result", "attach-intent", "attach-result"),
+                p.requests.map { it.operation })
+        }
+    }
+    @Test fun crmOnlyReceiptReuseInEitherSlotHoldsAcrossReports() {
+        val zero = "00000000-0000-0000-0000-000000000000"
+        val first = NativeBatchIntentSession.CaseIds(ids.web, zero)
+        for (second in listOf(first, NativeBatchIntentSession.CaseIds(zero, first.crm),
+            NativeBatchIntentSession.CaseIds(first.crm, secondIds.web),
+            NativeBatchIntentSession.CaseIds(secondIds.web, first.crm))) {
+            val p = Port(); val s = NativeBatchIntentSession(listOf(registration(), registration("r2", other)), p::save)
+            s.reserveAll(); s.beginCreate("r1", h, h, listOf(h)); s.created("r1", first)
+            s.beginAttach("r1", first, 0, h); s.attached("r1", 0); s.beginCreate("r2", h, h, listOf(h))
+            val count = p.requests.size
+            assertThrows(NativeBatchIntentSession.Held::class.java) { s.created("r2", second) }
+            assertEquals(count, p.requests.size)
+            assertEquals(mapOf("r1" to first), s.acceptedReceipts())
+        }
+    }
+
+    @Test fun lostCrmOnlyReceiptAckRetainsReceiptAndForbidsAttachments() {
+        val receipt = NativeBatchIntentSession.CaseIds(ids.web, "00000000-0000-0000-0000-000000000000")
+        val p = Port(); val s = NativeBatchIntentSession(listOf(registration(), registration("r2", other)), p::save)
+        s.reserveAll(); s.beginCreate("r1", h, h, listOf(h)); p.fail = "create-result"
+        assertThrows(NativeBatchIntentSession.Held::class.java) { s.created("r1", receipt) }
+        assertEquals(mapOf("r1" to receipt), s.acceptedReceipts())
+        val count = p.requests.size
+        assertThrows(NativeBatchIntentSession.Held::class.java) { s.beginAttach("r1", receipt, 0, h) }
+        assertThrows(NativeBatchIntentSession.Held::class.java) { s.beginCreate("r2", h, h, listOf(h)) }
+        assertEquals(count, p.requests.size)
     }
 
 }

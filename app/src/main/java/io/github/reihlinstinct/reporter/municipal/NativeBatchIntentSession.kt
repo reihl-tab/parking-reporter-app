@@ -91,10 +91,11 @@ class NativeBatchIntentSession(registrations: List<Registration>, private val pe
     /** Called only with the real returned receipt, before any attachment is allowed. */
     @Synchronized fun created(reportId: String, ids: CaseIds) {
         val s = current(reportId)
-        // CRM's all-zero UUID is a supported placeholder, never a unique case identity.
-        // WebCase must be usable. Any reused usable identifier holds across reports,
+        // Either identifier may be an all-zero placeholder, never a unique case identity.
+        // At least one identifier must be usable. Any reused usable identifier holds across reports,
         // including a duplicate placed in the other identifier slot.
-        check(s.phase == Phase.CREATING && uuid.matches(ids.crm) && uuid.matches(ids.web) && ids.web != zeroUuid)
+        check(s.phase == Phase.CREATING && uuid.matches(ids.crm) && uuid.matches(ids.web) &&
+            (ids.crm != zeroUuid || ids.web != zeroUuid))
         val usable = listOf(ids.crm, ids.web).filter { it != zeroUuid }.toSet()
         val previous = states.filter { it !== s }.mapNotNull { it.caseIds }
             .flatMap { listOf(it.crm, it.web) }.filter { it != zeroUuid }.toSet()
