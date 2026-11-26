@@ -124,13 +124,16 @@ jobs:
                   try:
                       record = json.loads(body[len(DISPOSITION_PREFIX):])
                   except (ValueError, TypeError):
-                      continue
-                  if isinstance(record, dict) and record.get('review_id') == review['id'] and record.get('head') == head:
+                      record = None
+                  # A malformed trusted record cannot name its intended review/head safely.
+                  # Treat it as revoking all earlier dispositions in this PR, until replaced
+                  # by a newer valid record. Untrusted comments cannot revoke anything.
+                  if not isinstance(record, dict) or (record.get('review_id') == review['id'] and record.get('head') == head):
                       candidates.append((comment['id'], record))
               if not candidates:
                   return False
               record = max(candidates, key=lambda item: item[0])[1]
-              if (record.get('evidence_sha256') != fingerprint
+              if (not isinstance(record, dict) or record.get('evidence_sha256') != fingerprint
                       or record.get('complete_inventory') is not True
                       or record.get('all_nonmaterial') is not True):
                   return False
