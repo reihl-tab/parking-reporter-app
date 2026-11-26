@@ -19,6 +19,16 @@ class EntryTests(unittest.TestCase):
   self.exercise('issue-only')
  def test_archive_extra_authenticated_photo_fetched_before_scanning(self):
   self.exercise('extra-photo')
+ def test_actual_worker_mixed_vehicle_and_plateless_same_original(self):
+  self.exercise('mixed')
+ def test_actual_worker_fresh_mixed_requires_conscious_same_batch_reuse(self):
+  self.exercise('mixed-fresh')
+ def test_mixed_without_ack_has_no_reservation_or_municipal_effect(self):
+  self.exercise('mixed-noack')
+ def test_mixed_later_reservation_conflict_prevents_first_create(self):
+  self.exercise('mixed-cas-conflict')
+ def test_mixed_second_create_uncertain_preserves_first_receipt_and_holds(self):
+  self.exercise('mixed-create-failure')
  def exercise(self,mode):
   old_umask=os.umask(0o077)
   self.addCleanup(os.umask,old_umask)
@@ -32,7 +42,7 @@ class EntryTests(unittest.TestCase):
     prior=dict(schemaVersion=3,noReplay=True,issue=dict(binding,keyId='ci-issue-v1',stableIssueId='synthetic-prior'),
                record=dict(schemaVersion=1,noReplay=True,manifest=m,state='creating'))
     (repo/'api-issues').mkdir();(repo/'api-issues'/(binding['issueIdentity']+'.aesgcm')).write_bytes(encrypt_record(prior,pw))
-   else:
+   elif mode!='mixed-fresh':
     if mode=='extra-photo':
      extra=b'\xff\xd8synthetic-extra-original'
      old['originals'].append(dict(path='originals/photo-2.jpg',sha256=hashlib.sha256(extra).hexdigest()))
@@ -48,20 +58,26 @@ class EntryTests(unittest.TestCase):
    snap=Snapshot(repo,subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip())
    oids={hashlib.sha256(data).hexdigest():hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest() for name,data in files.items() if name.startswith(('originals/','photos/'))}
    manifests=[m,copy.deepcopy(m)];manifests[1]['report']['reportId']='synthetic-second'
+   if mode.startswith('mixed'):
+    manifests[0]['report'].update(subjectCode='1145',plate='7654321',plateClass='regular')
    approvals=[];pins=[];entries={}
    for i,manifest in enumerate(manifests):
-    a=bind(manifest,key_id='ci-issue-v1',seed=seed,kind='nonvehicle',stable_issue_id=f'synthetic-{i}')
-    state=scan([snap,snap],sha,out,a['issueIdentity'],pw,key_id='ci-issue-v1',seed=seed,photo_oids=oids)
-    self.assertTrue(state['reused']);self.assertFalse(state['sameIssueHeld'])
+    kind='vehicle' if mode.startswith('mixed') and i==0 else 'nonvehicle'
+    stable=None if kind=='vehicle' else f'synthetic-{i}'
+    a=bind(manifest,key_id='ci-issue-v1',seed=seed,kind=kind,stable_issue_id=stable)
+    state=scan([snap,snap],sha,out,a['issueIdentity'],pw,key_id='ci-issue-v1',seed=seed,photo_oids=oids,allow_unclaimed=True)
+    self.assertEqual(mode!='mixed-fresh',state['reused']);self.assertFalse(state['sameIssueHeld'])
     from report_issue_identity import admit
     choice=admit(kind='nonvehicle',original_sha=sha,identity=a['issueIdentity'],manifest_sha=a['manifestSha256'],evidence_snapshot=state['snapshot'],evidence_reused=True,same_issue_held=False,acknowledgment=None)
     self.assertFalse(choice['mayReserve'])
-    a['acknowledgment']=warning(sha,a['issueIdentity'],a['manifestSha256'],state['snapshot'])
-    self.assertEqual(choice['warning'],a['acknowledgment'])
-    self.assertFalse(admit(kind='nonvehicle',original_sha=sha,identity=a['issueIdentity'],manifest_sha=a['manifestSha256'],evidence_snapshot=state['snapshot'],evidence_reused=True,same_issue_held=False,acknowledgment=dict(a['acknowledgment'],evidenceSnapshot='f'*64))['mayReserve'])
-    approvals.append(dict(kind='nonvehicle',stableIssueId=f'synthetic-{i}',admission=a))
+    if kind=='nonvehicle':
+     a['acknowledgment']=warning(sha,a['issueIdentity'],a['manifestSha256'],state['snapshot'])
+     self.assertEqual(choice['warning'],a['acknowledgment'])
+    self.assertFalse(admit(kind='nonvehicle',original_sha=sha,identity=a['issueIdentity'],manifest_sha=a['manifestSha256'],evidence_snapshot=state['snapshot'],evidence_reused=True,same_issue_held=False,acknowledgment=dict(warning(sha,a['issueIdentity'],a['manifestSha256'],state['snapshot']),evidenceSnapshot='f'*64))['mayReserve'])
+    approvals.append(dict(kind=kind,stableIssueId=stable,admission=a))
     raw=json.dumps(manifest).encode();pins.append(dict(pin,trialSha256=hashlib.sha256(raw).hexdigest()))
     for name,data in dict(files,**{'trial.json':raw}).items():entries[f'cases/{i:03d}/{name}']=data
+   if mode=='mixed-noack':approvals[1]['admission'].pop('acknowledgment')
    entries['manifest.json']=json.dumps(dict(schemaVersion=3,cases=pins,issueApprovals=approvals)).encode()
    package=root/'input.zip'
    with zipfile.ZipFile(package,'w') as z:
@@ -73,6 +89,7 @@ class EntryTests(unittest.TestCase):
    class Open:
     def open(self,request,timeout):
      body=json.loads(request.data);blob=base64.b64decode(body['content']);oid=hashlib.sha1(b'blob '+str(len(blob)).encode()+b'\0'+blob).hexdigest();path=request.full_url.split('/contents/')[1]
+     if mode=='mixed-cas-conflict' and path.endswith(approvals[1]['admission']['issueIdentity']+'.aesgcm'):raise ValueError('synthetic later CAS conflict')
      if trees[0].get(path)!=body.get('sha'):raise ValueError('synthetic CAS')
      trees[0][path]=oid;return Response(json.dumps(dict(content=dict(sha=oid))).encode())
    from issue_claim_store import IssueClaim as RealClaim
@@ -84,7 +101,9 @@ class EntryTests(unittest.TestCase):
      for report in reports:
       assert (work/'reports'/report['reportId']/report['photos'][0]['path']).read_bytes()==files['photos/approved-1.jpg']
     def create(self,report):
+     assert len([p for p in trees[0] if p.startswith('api-issues/')]) >= 2
      assert report==self.prepared[self.next];self.next+=1;events.append('create')
+     if mode=='mixed-create-failure' and self.next==2:raise ValueError('synthetic uncertain create')
      return dict(CaseIdInCRM='00000000-0000-0000-0000-000000000000',WebCaseIdInCRM=f'synthetic-{self.next}')
     def attach(self,*args):events.append('attach');return True
     def close(self):events.append('close')
@@ -108,10 +127,23 @@ class EntryTests(unittest.TestCase):
      return real_history(*args)
    env=dict(TRIAL_DATA_KEY=pw.decode(),BATCH_PRIVATE_CONTENTS_TOKEN='synthetic',BATCH_CONFIRM='FILE_APPROVED_ISSUE_BATCH_ONCE',APPROVED_BATCH_ROUTE_ENABLED='APPROVED_BATCH_V1',GITHUB_RUN_ID='synthetic')
    with patch.dict(os.environ,env,clear=True),patch.object(worker.sys,'argv',['worker']),patch.object(worker,'Path',side_effect=path),patch.object(worker,'source_guard'),patch.object(worker,'take_bridge_identity',return_value={}),patch('fetch_live_batch.stage',side_effect=stage),patch.object(worker.subprocess,'run',side_effect=command),patch.object(worker,'private_heads',return_value=[snap.commit,snap.commit]),patch.object(worker,'history_snapshot',side_effect=history),patch.object(worker,'private_trees',return_value=trees),patch('trial.l2tp.verify_municipal_routes'),patch('live_batch_hybrid.BridgeAdapter',Api),patch('ci_issue_batch.IssueClaim',side_effect=claim),patch('pathlib.Path.read_text',return_value='synthetic-classpath'),redirect_stdout(io.StringIO()):
-    self.assertEqual(0,worker.main())
+    self.assertEqual(1 if mode in {'mixed-noack','mixed-cas-conflict','mixed-create-failure'} else 0,worker.main())
    from approved_batch_history import decrypt_claim
    result=json.loads(decrypt_claim((work/'result.json.enc').read_bytes(),pw))
+   if mode in {'mixed-noack','mixed-cas-conflict'}:
+    self.assertEqual([],result['reports']);self.assertNotIn('create',events)
+    if mode=='mixed-noack':self.assertEqual(['close'],events)
+    return
+   if mode=='mixed-create-failure':
+    self.assertEqual(1,len(result['reports']));self.assertEqual(manifests[0],result['reports'][0]['manifest'])
+    self.assertEqual(['preflight','create','attach','create','close'],events)
+    self.assertEqual(2,len([p for p in trees[0] if p.startswith('api-issues/')]))
+    return
    self.assertEqual(2,len(result['reports']));self.assertTrue(all(r['state']=='complete' for r in result['reports']))
    self.assertEqual(['preflight','create','attach','create','attach','close'],events)
+   self.assertEqual(manifests,[r['manifest'] for r in result['reports']])
+   if mode.startswith('mixed'):
+    self.assertEqual('7654321',result['reports'][0]['manifest']['report']['plate'])
+    self.assertNotIn('plate',result['reports'][1]['manifest']['report'])
 
 if __name__=='__main__':unittest.main()
