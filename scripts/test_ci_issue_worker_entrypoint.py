@@ -82,7 +82,7 @@ class EntryTests(unittest.TestCase):
    package=root/'input.zip'
    with zipfile.ZipFile(package,'w') as z:
     for name,data in entries.items():z.writestr(name,data)
-   work=root/'private';trees=[{p:e[2] for p,e in snap.entries.items()} for _ in range(2)];events=[]
+   work=root/'private';trees=[{p:e[2] for p,e in snap.entries.items()} for _ in range(2)];events=[];written={}
    class Response(io.BytesIO):
     def __enter__(self):return self
     def __exit__(self,*args):self.close()
@@ -91,7 +91,9 @@ class EntryTests(unittest.TestCase):
      body=json.loads(request.data);blob=base64.b64decode(body['content']);oid=hashlib.sha1(b'blob '+str(len(blob)).encode()+b'\0'+blob).hexdigest();path=request.full_url.split('/contents/')[1]
      if mode=='mixed-cas-conflict' and path.endswith(approvals[1]['admission']['issueIdentity']+'.aesgcm'):raise ValueError('synthetic later CAS conflict')
      if trees[0].get(path)!=body.get('sha'):raise ValueError('synthetic CAS')
-     trees[0][path]=oid;return Response(json.dumps(dict(content=dict(sha=oid))).encode())
+     trees[0][path]=oid
+     if path.startswith('api-issues/'):written[path]=blob
+     return Response(json.dumps(dict(content=dict(sha=oid))).encode())
    from issue_claim_store import IssueClaim as RealClaim
    def claim(*args,**kwargs):return RealClaim(*args,**dict(kwargs,opener=Open()))
    class Api:
@@ -133,6 +135,24 @@ class EntryTests(unittest.TestCase):
    if mode in {'mixed-noack','mixed-cas-conflict'}:
     self.assertEqual([],result['reports']);self.assertNotIn('create',events)
     if mode=='mixed-noack':self.assertEqual(['close'],events)
+    if mode=='mixed-cas-conflict':
+     # A later reservation conflict leaves the earlier reservation behind as a reserved
+     # no-replay journal entry with no municipal effect, and a same-package retry then
+     # refuses as same-issue-held until reconciled instead of silently replaying.
+     residue=['api-issues/'+approvals[0]['admission']['issueIdentity']+'.aesgcm']
+     self.assertEqual(residue,[p for p in trees[0] if p.startswith('api-issues/')])
+     journal=json.loads(decrypt_claim(written[residue[0]],pw))
+     self.assertTrue(journal['noReplay']);self.assertEqual('reserved',journal['record']['state'])
+     self.assertNotIn('case',journal['record']);self.assertEqual(manifests[0],journal['record']['manifest'])
+     (repo/'api-issues').mkdir(exist_ok=True)
+     (repo/'api-issues'/(approvals[0]['admission']['issueIdentity']+'.aesgcm')).write_bytes(written[residue[0]])
+     subprocess.run(['git','-C',str(repo),'add','.'],check=True)
+     subprocess.run(['git','-C',str(repo),'-c','user.name=Synthetic','-c','user.email=synthetic@example.invalid','commit','-qm','residue'],check=True)
+     retry=Snapshot(repo,subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'],text=True).strip())
+     held=scan([retry,retry],sha,out,approvals[0]['admission']['issueIdentity'],pw,key_id='ci-issue-v1',seed=seed,photo_oids=oids,allow_unclaimed=True)
+     self.assertTrue(held['reused']);self.assertTrue(held['sameIssueHeld'])
+     with self.assertRaisesRegex(ValueError,'same issue held'):
+      admit(kind='vehicle',original_sha=sha,identity=approvals[0]['admission']['issueIdentity'],manifest_sha=approvals[0]['admission']['manifestSha256'],evidence_snapshot=held['snapshot'],evidence_reused=True,same_issue_held=held['sameIssueHeld'])
     return
    if mode=='mixed-create-failure':
     self.assertEqual(1,len(result['reports']));self.assertEqual(manifests[0],result['reports'][0]['manifest'])

@@ -33,18 +33,26 @@ Both new and previously authenticated originals can enter this controller.
 Unknown legacy aliases still refuse. A nonvehicle member sharing the original
 with another member needs the exact bound REUSED_PHOTO acknowledgment even if
 no earlier historical claim exists. An acknowledgment in a package is not owner
-authority, which the caller must separately establish.
+authority, which the caller must separately establish. Vehicle members never take
+the Warning path: reused vehicle evidence with its own verified real plate is
+admitted without a REUSED_PHOTO choice, and an acknowledgment attached to a
+vehicle member refuses.
 
 All bindings, histories and Warning decisions are checked before preflight.
 One bridge preflight prepares the entire batch, then every issue reserves with
 create-only encrypted CAS before the first CreateCase. A later reservation
-conflict therefore prevents all creates. Every effect checks the unchanged
+conflict therefore prevents all creates. The reservations already made then
+remain as reserved no-replay journal entries, so a same-package retry refuses
+as same-issue-held until they are reconciled; nothing is silently replayed or
+rolled back. Every effect checks the unchanged
 source/write fence; an uncertain create or attachment stops without replay and
 preserves earlier completed receipts. Original bytes and each approved outgoing
 image remain exactly pinned. No fake plate is added to infrastructure payloads.
 
 Synthetic worker entrypoint tests cover mixed previously used/fresh evidence,
-missing acknowledgment, later reservation conflict and second-create uncertainty.
+missing acknowledgment, later reservation conflict and its no-replay residue,
+and second-create uncertainty. Snapshot tests cover the refusal of a fresh
+original whose hash matches only an unrelated issue journal.
 They patch external source/transport ports, not the package reader, byte staging,
 history decoder, identity binding, reservation controller or encrypted claim store.
 This is not proof of a live municipal mixed submission, physical-device UI flow
