@@ -30,7 +30,36 @@ class ReviewGateTest(unittest.TestCase):
         self.assertFalse(evaluate(HEAD, [tab, review(id=2, user={'login': 'reihl-tab'}, state='DISMISSED')])[0])
         self.assertFalse(evaluate(HEAD, [tab, review(id=2, user={'login': 'reihl-poke'}, state='CHANGES_REQUESTED')])[0])
         workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/review-gate.yml').read_text()
-        self.assertIn("REVIEWERS = {'reihl', 'reihl-poke', 'reihl-folk', 'reihl-tab', 'reihl-pally'}", workflow)
+        self.assertIn("REVIEWERS = {'reihl', 'reihl-poke', 'reihl-folk', 'reihl-tab', 'reihl-pally', 'ayala-instinct'}", workflow)
+
+    def test_n9_exact_head_pass_and_identity_boundaries(self):
+        n9 = review(user={'login': 'ayala-instinct', 'type': 'User'})
+        self.assertTrue(evaluate(HEAD, [n9])[0])
+        self.assertFalse(evaluate('b' * 40, [n9])[0])
+        self.assertFalse(evaluate(HEAD, [n9], author='ayala-instinct')[0])
+        self.assertFalse(evaluate(HEAD, [review(user={'login': 'ayala-instinct', 'type': 'Bot'})])[0])
+        for login in ('ayala', 'ayala-instinct[bot]', 'Ayala-Instinct'):
+            with self.subTest(login=login):
+                self.assertFalse(evaluate(HEAD, [review(user={'login': login, 'type': 'User'})])[0])
+
+    def test_n9_latest_block_and_dismissal_cannot_be_masked(self):
+        n9 = review(user={'login': 'ayala-instinct', 'type': 'User'})
+        for state, body in [('DISMISSED', 'Verdict: PASS'),
+                            ('CHANGES_REQUESTED', 'Fix material finding'),
+                            ('COMMENTED', 'Verdict: FINDINGS')]:
+            with self.subTest(state=state):
+                later = review(id=2, user=n9['user'], state=state, body=body)
+                self.assertFalse(evaluate(HEAD, [n9, later])[0])
+        block = review(id=2, user=n9['user'], state='CHANGES_REQUESTED')
+        self.assertFalse(evaluate(HEAD, [block, review(id=3)])[0])
+        other_block = review(id=2, state='CHANGES_REQUESTED')
+        self.assertFalse(evaluate(HEAD, [n9, other_block])[0])
+
+    def test_n9_source_only_or_quoted_pass_does_not_approve(self):
+        for body in ('Source reading only, not approval; no material blocker found.',
+                     '> Verdict: PASS', 'Instinct task agent (not independent)\nVerdict: PASS'):
+            with self.subTest(body=body):
+                self.assertFalse(evaluate(HEAD, [review(user={'login': 'ayala-instinct', 'type': 'User'}, body=body)])[0])
 
     def test_pally_exact_head_pass_is_accepted(self):
         passed = review(user={'login': 'reihl-pally', 'type': 'User'})
@@ -182,6 +211,12 @@ class IssueLinkedReviewTest(unittest.TestCase):
             body=gate.DISPOSITION_PREFIX + self.json.dumps(self.record))
         return gate.evaluate(HEAD, reviews or [self.r], 'reihlinstinct', self.inline,
             [comment], self.issues, self.repo)[0]
+
+    def test_n9_nonmaterial_review_requires_complete_issue_disposition(self):
+        self.r['user'] = {'login': 'ayala-instinct', 'type': 'User'}
+        self.assertTrue(self.result())
+        self.record['findings'].pop()
+        self.assertFalse(self.result())
 
     def test_changes_requested_and_commented_accept_only_verified_mapping(self):
         self.assertTrue(self.result())
