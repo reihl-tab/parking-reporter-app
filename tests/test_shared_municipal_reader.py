@@ -1,7 +1,7 @@
 """Real bounded-reader HTTP integration with the shared synthetic Python server.
 
 Only BASE is patched in the imported library. The production CLI, URL constant,
-credentials, fixed-day fence, no-redirect policy and write prohibition are unchanged.
+credentials, explicit invocation-day/expiry fence, no-redirect policy and write prohibition are unchanged.
 """
 from datetime import datetime, timezone
 import http.client
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "scripts"))
 from mock_municipal.server import make_server, PREFIX
-import case_readonly_20261122 as reader
+import case_readonly as reader
 
 NOW = datetime(2026, 11, 22, 12, tzinfo=timezone.utc)
 EXPIRED = datetime(2026, 11, 23, 12, tzinfo=timezone.utc)
@@ -26,7 +26,8 @@ EXPIRED = datetime(2026, 11, 23, 12, tzinfo=timezone.utc)
 
 class SharedMunicipalReaderHttpTest(unittest.TestCase):
     env = dict(REPORTER_ID_NUMBER="000000018", J106_SUBSCRIPTION_KEY="synthetic-key",
-               J106_APP_USERNAME="synthetic-user", J106_APP_PASSWORD="synthetic-password")
+               J106_APP_USERNAME="synthetic-user", J106_APP_PASSWORD="synthetic-password",
+               READ_DAY="2026-11-22", READ_EXPIRES_AT="2026-11-22T18:00:00+02:00")
 
     @classmethod
     def setUpClass(cls):

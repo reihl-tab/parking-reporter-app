@@ -17,6 +17,13 @@ data class Evidence(
         require(longitude == null || longitude.isFinite() && longitude in -180.0..180.0)
     }
 }
+/** A secondary photo owned by a draft. The primary photo stays in [ReviewDraft.evidence]. */
+data class ExtraPhoto(val evidence: Evidence, val relativePath: String) {
+    init {
+        require(PATH.matches(relativePath)) { "invalid photo path" }
+    }
+    companion object { private val PATH = Regex("originals/[A-Za-z0-9][A-Za-z0-9._-]{0,100}") }
+}
 data class ReviewDraft(
     val evidence: Evidence,
     val plate: String,
@@ -32,7 +39,32 @@ data class ReviewDraft(
     val pendingStreet: String = "",
     val pendingHouse: String = "",
     val pendingCross: String = "",
+    /** Ordered secondary photos of the SAME report. Empty for every legacy single-photo draft. */
+    val extraPhotos: List<ExtraPhoto> = emptyList(),
 ) {
+    init {
+        // Refuses duplicate photo ids or original hashes across the primary and secondary photos.
+        if (extraPhotos.isNotEmpty()) photoSet()
+    }
+    /** The report id is the primary evidence id and never changes when photos are added. */
+    fun photoSet(): DraftPhotoSet =
+        DraftPhotoSet.restore(evidence.stableId, listOf(evidence) + extraPhotos.map { it.evidence })
+    val photoCount: Int get() = 1 + extraPhotos.size
+    /**
+     * Adds a whole selection or none. [ownedElsewhere] are original hashes already owned by any
+     * other draft or legacy row: one photo can never belong to two reports.
+     * The digest changes, so a previously reviewed send-ready draft must be reviewed again.
+     */
+    fun addPhotos(added: List<ExtraPhoto>, ownedElsewhere: Set<String> = emptySet()): ReviewDraft {
+        require(added.none { it.evidence.originalSha256 in ownedElsewhere }) { "photo already belongs to another report" }
+        return copy(extraPhotos = extraPhotos + added)
+    }
+    /** Removes a secondary photo. Removing the primary needs the persistence step and refuses here. */
+    fun removePhoto(photoId: String): ReviewDraft {
+        require(photoId != evidence.stableId) { "primary photo removal is not supported here" }
+        require(extraPhotos.any { it.evidence.stableId == photoId }) { "unknown photo" }
+        return copy(extraPhotos = extraPhotos.filterNot { it.evidence.stableId == photoId })
+    }
     fun needsPlate(): Boolean = plateRequired ?: TopicIdentity.needsPlate(subject)
     fun isReady(): Boolean = (unresolved - ReportTime.retiredWarnings).isEmpty() &&
         TopicIdentity.isKnownShape(subject) && (if (needsPlate()) PlateClasses.ready(plate, plateClass) else plate.isEmpty()) && address.isNotBlank() &&
@@ -44,7 +76,10 @@ data class ReviewDraft(
         val fields = listOf(evidence.stableId, evidence.originalSha256, evidence.capturedAtIso.orEmpty(),
             evidence.latitude.toString(), evidence.longitude.toString(), plate, address, subject,
             exactHebrewText, confirmedTime.orEmpty(), confirmedLatitude.toString(), confirmedLongitude.toString()) + unresolved.sorted() + (plateRequired?.let { listOf("plateRequired=$it") } ?: emptyList()) + (if (plateClass != PlateClass.REGULAR) listOf("plateClass=${plateClass.code}") else emptyList())
-        val canonical = fields.joinToString("") { "${it.toByteArray(Charsets.UTF_8).size}:$it" }
+        val photoFields = if (extraPhotos.isEmpty()) emptyList() else listOf("photos-v1", extraPhotos.size.toString()) +
+            extraPhotos.flatMap { listOf(it.evidence.stableId, it.evidence.originalSha256, it.evidence.capturedAtIso.orEmpty(),
+                it.evidence.latitude.toString(), it.evidence.longitude.toString()) }
+        val canonical = (fields + photoFields).joinToString("") { "${it.toByteArray(Charsets.UTF_8).size}:$it" }
         return MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }

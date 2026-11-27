@@ -56,7 +56,8 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
     openTopics: (() -> Unit)? = null, topicSelected: ((String) -> Unit)? = null,
     recentTopics: List<String> = emptyList(), topicAliases: Map<String, List<String>> = emptyMap(),
     plateEnables: Set<String> = emptySet(), registryLookup: RegistryLookup? = null,
-    sidewalkScorer: (suspend (android.graphics.Bitmap) -> Float?)? = null) {
+    sidewalkScorer: (suspend (android.graphics.Bitmap) -> Float?)? = null,
+    photoStrip: (@Composable () -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Issue #358 part 2: state held across a rotation only (process memory, see ReviewRotationState).
@@ -65,11 +66,13 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
     var plates by remember(initial.evidence.stableId) { mutableStateOf<List<String>>(restored?.plates.orEmpty()) }
     var sidewalkScore by remember(initial.evidence.stableId) { mutableStateOf<Float?>(null) }
     LaunchedEffect(initial.evidence.stableId, image) {
-        val scorer = sidewalkScorer
-        if (scorer != null && image != null) {
-            sidewalkScore = try { scorer(image.asAndroidBitmap()) }
-            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { null }
+        withContext(Dispatchers.Main) {
+            val scorer = sidewalkScorer
+            if (scorer != null && image != null) {
+                sidewalkScore = try { scorer(image.asAndroidBitmap()) }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+            }
         }
     }
     // Issue #210: the engine is a Settings-only preference (default Google ML Kit); the review screen has no selector.
@@ -95,6 +98,7 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
     // Issue #424 slice 2b: the registry result the description template reads (live results only, see ReviewTemplateFacts).
     var registrySnapshot by remember(registryPlate) { mutableStateOf<RegistrySnapshot?>(null) }
     var templateState by remember(initial.evidence.stableId) { mutableStateOf(restored?.templateState ?: io.github.reihlinstinct.reporter.core.TemplateSession.State()) }
+    var templateNeedsReview by remember(initial.evidence.stableId) { mutableStateOf(false) }
     var latitude by remember(initial.evidence.stableId) { mutableStateOf(restored?.latitude ?: initial.confirmedLatitude?.toString().orEmpty()) }
     var longitude by remember(initial.evidence.stableId) { mutableStateOf(restored?.longitude ?: initial.confirmedLongitude?.toString().orEmpty()) }
     // True only after the user typed in the description field here; text that arrived with the draft is not theirs to protect.
@@ -197,9 +201,9 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
     fun confirmPendingEvidence() {
         draft = foldedDraft()
     }
-    suspend fun findAddress() {
-        val lat = latitude.toDoubleOrNull() ?: return
-        val lon = longitude.toDoubleOrNull() ?: return
+    suspend fun findAddress() = withContext(Dispatchers.Main) {
+        val lat = latitude.toDoubleOrNull() ?: return@withContext
+        val lon = longitude.toDoubleOrNull() ?: return@withContext
         geocoding = true
         try {
             suggestions = withContext(Dispatchers.IO) {
@@ -283,6 +287,7 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
     LaunchedEffect(templateFacts, templateTopic, draft.subject) {
         val applied = io.github.reihlinstinct.reporter.core.TemplateSession.apply(templateTopic, emptyList(), templateFacts, draft.exactHebrewText, templateState)
         templateState = applied.state
+        templateNeedsReview = applied.needsReview != null
         if (applied.text != draft.exactHebrewText) draft = draft.edit(text = applied.text)
     }
     ProvideStringsIfMissing {
@@ -325,6 +330,7 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
             TextButton(onClick = { if (editing) dismissKeyboard(); editing = !editing }) { Text(s.t(if (editing) "review.edit.done" else "review.edit.start")) }
         }
         image?.let { Image(it, s.t("review.image_description"), modifier = Modifier.fillMaxWidth().height(220.dp)) }
+        photoStrip?.invoke()
         val selectedCode = io.github.reihlinstinct.reporter.core.TopicIdentity.code(draft.subject)
         val selectedRows = topicSnapshot?.topics.orEmpty().filter { it.code == selectedCode }
         val selectedTopic = selectedRows.firstOrNull()
@@ -362,6 +368,12 @@ fun ReviewScreen(initial: ReviewDraft, image: ImageBitmap?, onSave: (ReviewDraft
         // Issue #158: experimental, advisory only. Silent unless the private model is on the phone and scores high.
         val sidewalkCode = io.github.reihlinstinct.reporter.recognition.SidewalkSuggestion.SIDEWALK_SUBJECT_CODE
         val sidewalkTopicAvailable = topicSnapshot?.topics.orEmpty().any { it.code == sidewalkCode }
+        if (templateNeedsReview) {
+            Text(s.t("review.template.needs_review"), style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("template-needs-review").semantics {
+                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                })
+        }
         val showSidewalkSuggestion = sidewalkTopicAvailable && io.github.reihlinstinct.reporter.recognition.SidewalkSuggestion.shouldSuggest(sidewalkScore, selectedCode)
         // Issues #105/#109: a hint, never a decision. Tapping it is the user's explicit choice; nothing is selected or sent for them.
         // When the private sidewalk suggestion shows, the stub hint stays hidden so two hints never compete.

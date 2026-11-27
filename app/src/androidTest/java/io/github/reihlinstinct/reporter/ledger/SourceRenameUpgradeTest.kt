@@ -1,7 +1,6 @@
 package io.github.reihlinstinct.reporter.ledger
 
 import android.database.sqlite.SQLiteDatabase
-import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -25,7 +24,7 @@ class SourceRenameUpgradeTest {
                 db.execSQL("INSERT INTO reports VALUES ('synthetic-upgrade-draft', 'synthetic-sha256', 'originals/synthetic.jpg', 7, '{}', NULL)")
                 db.version = 1
             }
-            val renamed = Room.databaseBuilder(context, ReportDatabase::class.java, name).build()
+            val renamed = ReportDatabase.open(context, name)
             try {
                 val draft = renamed.reports().find("synthetic-upgrade-draft")
                 assertNotNull(draft)

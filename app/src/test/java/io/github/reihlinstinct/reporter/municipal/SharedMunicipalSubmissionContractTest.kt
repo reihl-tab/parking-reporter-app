@@ -22,7 +22,7 @@ class SharedMunicipalSubmissionContractTest {
             val result = machine.submit(store, linkedMapOf(), linkedMapOf(), jpeg)
             assertTrue(result is SubmissionResult.Submitted)
             assertEquals("0000-0000001", result.case["CaseNumberInCRM"])
-            assertEquals(listOf("prepared", "creating", "created", "attaching", "complete"), store.writes)
+            assertEquals(listOf("prepared", "contact_writing", "contact_ready", "creating", "created", "attaching", "complete"), store.writes)
             val before = server.counts()
             assertTrue(machine.submit(store, linkedMapOf(), linkedMapOf(), jpeg) is SubmissionResult.AlreadySubmitted)
             assertTrue(before.similar(server.counts()))

@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 import urllib.request
 from datetime import datetime, timezone
 
 from live_batch_input import need
+import source_diagnostics as diagnostics
 from supervised_api_trial import PrivateTrialClaim, encrypt_record
 from two_car_ci import execute, validate_package
 
@@ -47,7 +49,7 @@ def pin_inputs(env, now=None):
          'only a new manual dispatch is allowed')
     need(env.get('GITHUB_ACTOR_ID') == OWNER_ID and env.get('GITHUB_TRIGGERING_ACTOR') == 'reihlinstinct',
          'actor refused')
-    need(env.get('SUBMISSION_CONFIRM') in {'FILE_ONE_APPROVED_CASE', 'FILE_ONE_APPROVED_CABLE_HAZARD', 'FILE_ONE_APPROVED_ABANDONED_BICYCLE'} and
+    need(env.get('SUBMISSION_CONFIRM') in {'FILE_ONE_APPROVED_CASE', 'FILE_ONE_APPROVED_CABLE_HAZARD', 'FILE_ONE_APPROVED_ABANDONED_BICYCLE', 'FILE_ONE_APPROVED_REPORT'} and
          env.get('TRIAL_OTHER_WRITERS_FENCED') == 'CONFIRMED', 'approval or writer fence missing')
     sha = env.get('GITHUB_SHA', '')
     need(re.fullmatch('[0-9a-f]{40}', sha), 'source SHA refused')
@@ -70,7 +72,13 @@ def pin_inputs(env, now=None):
     return pin
 
 
-def source_guard(env, read=github_read):
+def source_guard(env, read=github_read, wait=0, sleep=None):
+    """`wait` bounds a re-read of the whole guard while ONLY unfinished checks remain; 0 never waits."""
+    return diagnostics.guard_with_wait(lambda: _source_guard_once(env, read), wait,
+                                       sleep or time.sleep)
+
+
+def _source_guard_once(env, read):
     pin = pin_inputs(env)
     approved_source = env.get('SUBMISSION_SOURCE_SHA', '')
     policy = env.get('SUBMISSION_SOURCE_POLICY', 'current')
@@ -118,15 +126,15 @@ def source_guard(env, read=github_read):
     rows = [c for c in rows if c.get('name') not in {'submission-source', 'submit-one'}]
     names = {c['name'] for c in rows}
     need(REQUIRED_CHECKS <= names, 'source technical checks missing')
-    need(all(c.get('status') == 'completed' and c.get('conclusion') in GOOD for c in rows),
-         'source technical CI is not green')
+    diagnostics.check_green(rows, 'source technical CI is not green')
     return pin
 
 
 def bridge_mode(confirm):
     modes = {'FILE_ONE_APPROVED_CASE': 'TWO_CAR_ONCE',
              'FILE_ONE_APPROVED_CABLE_HAZARD': 'CABLE_HAZARD_ONCE',
-             'FILE_ONE_APPROVED_ABANDONED_BICYCLE': 'ABANDONED_BICYCLE_ONCE'}
+             'FILE_ONE_APPROVED_ABANDONED_BICYCLE': 'ABANDONED_BICYCLE_ONCE',
+             'FILE_ONE_APPROVED_REPORT': 'APPROVED_REPORT_ONCE'}
     need(confirm in modes, 'case mode refused')
     return modes[confirm]
 
@@ -136,17 +144,22 @@ def main():
     env = os.environ
     if sys.argv[1:] == ['--source-only']:
         try:
-            source_guard(env)
+            source_guard(env, wait=diagnostics.wait_from_env(env, 90))
             print('SUBMISSION_SOURCE_VERIFIED')
             return 0
-        except BaseException:
-            print('SUBMISSION_SOURCE_REFUSED')
+        except BaseException as error:
+            print('SUBMISSION_SOURCE_REFUSED ' + diagnostics.reason(error))
             return 1
     root = Path('/tmp/supervised-api-trial')
     api = None
     try:
         need(not sys.argv[1:], 'unsupported arguments')
-        pin = source_guard(env)
+        try:
+            pin = source_guard(env, wait=diagnostics.wait_from_env(env, 90))
+        except BaseException as error:
+            # Before any private staging: a fixed public reason for the early refusal.
+            print('SUBMISSION_SOURCE_REFUSED ' + diagnostics.reason(error))
+            raise
         os.umask(0o077)
         root.mkdir(mode=0o700, exist_ok=False)
         from fetch_live_batch import stage
@@ -158,9 +171,18 @@ def main():
         # and an exact event/category path, verified live again before any case write.
         cable_hazard = env['SUBMISSION_CONFIRM'] == 'FILE_ONE_APPROVED_CABLE_HAZARD'
         abandoned_bicycle = env['SUBMISSION_CONFIRM'] == 'FILE_ONE_APPROVED_ABANDONED_BICYCLE'
-        trial, photo = validate_package(root / 'input.zip', pin, cable_hazard=cable_hazard, abandoned_bicycle=abandoned_bicycle)
-        (root / 'photos').mkdir(mode=0o700)
-        (root / 'photos/approved.jpg').write_bytes(photo)
+        general_report = env['SUBMISSION_CONFIRM'] == 'FILE_ONE_APPROVED_REPORT'
+        if general_report:
+            from approved_report import validate_package as validate_general_package
+            manifest, approved_photos = validate_general_package(root / 'input.zip', pin)
+            for relative, data in approved_photos.items():
+                destination = root / relative
+                destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                destination.write_bytes(data)
+        else:
+            trial, photo = validate_package(root / 'input.zip', pin, cable_hazard=cable_hazard, abandoned_bicycle=abandoned_bicycle)
+            (root / 'photos').mkdir(mode=0o700)
+            (root / 'photos/approved.jpg').write_bytes(photo)
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from trial.l2tp import verify_municipal_routes
         def guard():
@@ -175,9 +197,16 @@ def main():
         cp = Path('app/build/batch-bridge/classpath.txt').read_text().strip()
         need(bool(cp), 'production bridge unavailable')
         with (root / 'bridge-private.stderr').open('wb') as error:
-            api = BridgeAdapter(['java', '-cp', cp, 'io.github.reihlinstinct.reporter.municipal.TwoCarCiBridge'], child, error)
-            claim = PrivateTrialClaim(pin['originalSha256'], env['BATCH_PRIVATE_CONTENTS_TOKEN'], env['TRIAL_DATA_KEY'].encode())
-            result = execute(trial['report'], pin, claim, api, guard, env['GITHUB_RUN_ID'])
+            bridge_class = 'ApprovedReportCiBridge' if general_report else 'TwoCarCiBridge'
+            api = BridgeAdapter(['java', '-cp', cp, 'io.github.reihlinstinct.reporter.municipal.' + bridge_class], child, error)
+            if general_report:
+                from approved_report import execute as execute_general_report
+                def claim_for(original_hash):
+                    return PrivateTrialClaim(original_hash, env['BATCH_PRIVATE_CONTENTS_TOKEN'], env['TRIAL_DATA_KEY'].encode())
+                result = execute_general_report(manifest, claim_for, api, guard, env['GITHUB_RUN_ID'])
+            else:
+                claim = PrivateTrialClaim(pin['originalSha256'], env['BATCH_PRIVATE_CONTENTS_TOKEN'], env['TRIAL_DATA_KEY'].encode())
+                result = execute(trial['report'], pin, claim, api, guard, env['GITHUB_RUN_ID'])
             (root / 'result.json.enc').write_bytes(encrypt_record(result, env['TRIAL_DATA_KEY'].encode()))
         print('ONE_APPROVED_CASE_COMPLETE_ENCRYPTED_RECEIPT_NO_REPLAY')
         return 0

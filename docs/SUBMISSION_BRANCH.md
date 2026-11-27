@@ -66,6 +66,52 @@ attachment. The original-hash claim and accepted receipt are durable before
 attachment. A refusal or uncertain result stops, with no automatic retry,
 resume, fallback, claim reset or second case.
 
+## General approved report (`FILE_ONE_APPROVED_REPORT`)
+
+One approved report with a known numeric category and one or more photos.
+The category number is data: there is no per-category allowlist and no live
+catalogue fetch before the write. Wording, location text (a blank house number
+is allowed with an exact approved location description and ITM coordinates),
+street and every photo are bound by the exact package digest. The first photo
+digest is the public `submission/<prefix>` input as before. There is no fixed
+photo-count cap; the existing per-file, decoded-image and archive bounds stay.
+Every original-hash claim is reserved before any contact or case write, each
+attachment burns its intent before AddFile, and a refusal or uncertain result
+stops with no retry, replay or second case. The older modes are unchanged.
+Untouched originals may be JPEG (`originals/photo-N.jpg`) or PNG (`originals/photo-N.png`): the extension must match the file signature, the bytes are hashed and archived as they are (never decoded or converted, so the claim identity is the user's own file), and the 25 MiB original bound applies. The outgoing photos stay strict sanitized JPEGs. Other original formats are refused.
+Progress and the receipt are written to one primary claim (the leading original); the other originals get a create-only pointer reservation and one final write, so persistence grows linearly with photo count. If a later reservation refuses (a photo already held), earlier reservations from that run stay and block their photos. Recognise them by a `reserved` pointer record naming a primary original with no case; reconcile by hand against the primary and the city, never by rerunning. A `secondaryFinalizationFailed` result means the case is complete and the primary is authoritative.
+Several approved cases are still dispatched one at a time, each with its own
+case identity and receipt.
+
+## General approved-report batch (`FILE_APPROVED_REPORT_BATCH_ONCE`)
+
+The existing main-only batch workflow also accepts `FILE_APPROVED_REPORT_BATCH_ONCE` for 1..20
+general approved reports in one run: each case has any known numeric category (data, no allowlist or
+catalogue fetch), one or more photos, a blank house number with an approved location description
+if needed, and raw JPEG or PNG originals as in the single route. The old `FILE_APPROVED_BATCH_ONCE`
+(sidewalk 1145 with a plate and one photo) is unchanged.
+
+Every case stays its own municipal case with its own wording, photos, claims and receipt; nothing is
+merged. The package is `manifest.json` plus `cases/NNN/` directories, each exactly one single-route
+package (`trial.json`, originals, photos) pinned by digest. Report identities must be short safe
+names and unique, and no photo hash may repeat across cases. The same read-only history check as the
+legacy batch runs over every original and outgoing photo before anything is reserved. Then all
+cases are preflighted with one login, EVERY original of EVERY case is reserved (primary claim plus
+pointer claims per case), and only then are cases filed one after another. Any refusal or uncertainty
+stops the whole batch with no retry, resume, skip or replacement case: later cases are never
+contacted, completed receipts are written to the encrypted result, and the uncertain case stays held
+in its primary claim for manual reconciliation (see the orphan reservation note above). Because the
+workflow is main-only, merging to main while a batch runs invalidates its source guard.
+
+Build the package with `python3 scripts/build_report_batch_package.py SPEC.json OUT.zip` (offline, no
+credentials). The spec lists, per case, the approved report fields, the untouched original files
+(JPEG or PNG, hashed as they are) and the approved sanitized outgoing JPEGs in the same order. The
+tool writes the `cases/NNN/` layout, then reads the result back through the worker's own validator,
+deleting the output if it would be refused, and prints the package SHA-256. Encrypt and pin the outer
+file with the existing batch steps. Synthetic tests also run the real history check over a Git
+snapshot with a general package: every original and outgoing photo of every case, the case wording and
+photo-hash aliases are held.
+
 ## End of a submission
 
 The assistant that dispatches owns monitoring and branch deletion. Read the
@@ -145,3 +191,15 @@ allowlisted formal review and source diff. Creator pinning needs a separate
 trusted-producer design and synthetic refusal tests; this patch does not pretend
 that matching a display name supplies provenance or silently tighten the known
 working recovery source. Blank-source main keeps its prior review semantics.
+
+## Early source-guard refusals
+
+A refused source guard prints one fixed line: `..._SOURCE_REFUSED reason=<TOKEN>`. Tokens are
+fixed literals, or `UNEXPECTED_<ExceptionClass>` for anything else. Nothing private, no response
+body and no path is printed. Check failures add counts and sanitized public check names
+(`CHECKS_FAILED failed=N pending=M names=...`, `CHECKS_PENDING pending=M names=...`).
+
+The only state that is re-read is "no check failed, required checks present, some still queued or
+running". The entrypoints re-run the whole guard (main, branch, pins, expiry, checks) every 10 seconds
+for at most `SOURCE_PENDING_WAIT_SECONDS` (default 90, capped at 300, `0` disables). A failed check, a
+missing check, a moved main or an expired approval refuses at once. The later pre-write guard never waits.
