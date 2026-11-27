@@ -37,8 +37,11 @@ def unique(pairs):
 
 def decode(raw):
     need(isinstance(raw, bytes) and len(raw) <= MAX_BYTES, 'bounded bytes required')
-    return json.loads(raw, object_pairs_hook=unique,
-                      parse_constant=lambda _: (_ for _ in ()).throw(ValueError('invalid number')))
+    try:
+        return json.loads(raw, object_pairs_hook=unique,
+                          parse_constant=lambda _: (_ for _ in ()).throw(ValueError('invalid number')))
+    except (RecursionError, UnicodeError, TypeError) as e:
+        raise ValueError('invalid or excessively nested JSON') from e
 
 
 def text(value, minimum=1, maximum=16000):
@@ -87,10 +90,14 @@ def authenticate(raw, roots, *, repo, number, now):
     verify_signature(root.get('public_key'), p, envelope['signature'])
     fields = {'schema', 'repo', 'pr', 'reviewer', 'sender', 'provider_account', 'provider_message_id',
               'rfc_message_id', 'message_sha256', 'auth', 'observed_at', 'expires_at', 'sequence',
-              'revision', 'coverage', 'body', 'revoked', 'attachments'}
+              'revision', 'base_sha', 'issued_at', 'coverage', 'body', 'revoked', 'attachments'}
     need(set(p) == fields and type(p['schema']) is int and p['schema'] == 1, 'payload fields')
     need(type(number) is int and number > 0 and type(p['pr']) is int and p['repo'] == repo and p['pr'] == number, 'wrong review target')
-    need(p['reviewer'] in root.get('reviewers', {}) and p['sender'] == root['reviewers'][p['reviewer']], 'reviewer binding')
+    reviewer = root.get('reviewers', {}).get(p['reviewer'])
+    need(isinstance(reviewer, dict) and set(reviewer) == {'sender', 'author_identity'}
+         and p['sender'] == reviewer['sender'] and text(reviewer['author_identity']), 'reviewer binding')
+    need(isinstance(root.get('coordinator_identities'), list) and root['coordinator_identities']
+         and all(text(x) for x in root['coordinator_identities']), 'coordinator identity bindings required')
     need(p['provider_account'] == root.get('provider_account'), 'provider account binding')
     need(isinstance(p['auth'], dict) and set(p['auth']) == {'authenticated_sender', 'complete_message', 'quarantined'}
          and p['auth']['authenticated_sender'] is True and p['auth']['complete_message'] is True
@@ -102,7 +109,8 @@ def authenticate(raw, roots, *, repo, number, now):
          root.get('not_before', 0) <= p['observed_at'] <= now < p['expires_at'] <= root.get('not_after', 0)
          and p['expires_at'] - p['observed_at'] <= 86400, 'expired or future evidence')
     need(type(p['sequence']) is int and p['sequence'] > 0 and type(p['revoked']) is bool, 'sequence/revocation missing')
-    need(sha(p['revision']) and text(p['body']), 'revision/body missing')
+    need(sha(p['revision']) and sha(p['base_sha']) and text(p['body']), 'revision/base/body missing')
+    need(type(p['issued_at']) is int and 0 < p['issued_at'] <= p['observed_at'], 'stable issuance time missing')
     need(isinstance(p['attachments'], list) and len(p['attachments']) <= 10, 'attachments shape')
     for a in p['attachments']:
         need(isinstance(a, dict) and set(a) == {'name', 'sha256'} and text(a['name'], maximum=200)
@@ -115,10 +123,14 @@ def authenticate(raw, roots, *, repo, number, now):
     need(c['prior_fact'] is None or (text(c['prior_fact']) and isinstance(c['delta_sha256'], str)
          and HASH.fullmatch(c['delta_sha256'])), 'prior coverage binding')
     need(c['prior_fact'] is not None or c['delta_sha256'] is None, 'unbound delta')
-    return dict(fact_id='mail:' + digest(p), evidence_sha256=digest(p), **copy.deepcopy(p))
+    # Freshness is an attestation about the same immutable fact, not its identity.
+    content = {k: v for k, v in p.items() if k not in ('observed_at', 'expires_at')}
+    return dict(fact_id='mail:' + digest(content), evidence_sha256=digest(content),
+                author_identity=reviewer['author_identity'],
+                coordinator_identities=copy.deepcopy(root['coordinator_identities']), **copy.deepcopy(p))
 
 
-def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_files, compare, decision, historical_decisions):
+def verify_snapshot(fetch, roots, *, repo, number, now, head, base_sha, author, changed_files, compare, decision, historical_decisions):
     """Two complete bridge snapshots bracket source/disposition checks. No native proxy.
 
     fetch must read the independently authenticated bridge's complete current target feed,
@@ -129,7 +141,8 @@ def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_fi
     need(historical_decisions[-1] == decision, 'latest decision differs')
     sticky = set()
     for old in historical_decisions:
-        need(isinstance(old, dict) and isinstance(old.get('reviews'), list), 'historical decision malformed')
+        need(isinstance(old, dict) and old.get('base_sha') == base_sha
+             and isinstance(old.get('reviews'), list), 'historical decision malformed or base differs')
         for inv in old['reviews']:
             need(isinstance(inv, dict) and isinstance(inv.get('findings'), list), 'historical inventory malformed')
             for f in inv['findings']:
@@ -144,6 +157,7 @@ def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_fi
     all_facts = {}
     sequences = set()
     for f in facts:
+        need(f['base_sha'] == base_sha, 'reviewed base differs')
         need(f['fact_id'] not in ids, 'duplicate fact')
         ids.add(f['fact_id']);all_facts[f['fact_id']] = f
         need((f['reviewer'], f['sequence']) not in sequences, 'ambiguous reviewer sequence')
@@ -151,15 +165,24 @@ def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_fi
         prior = latest.get(f['reviewer'])
         if prior is None or f['sequence'] > prior['sequence']:
             latest[f['reviewer']] = f
-    active = {f['fact_id']: f for f in latest.values() if not f['revoked'] and f['reviewer'] != author}
-    need(isinstance(decision, dict) and decision.get('head') == head and decision.get('complete_inventory') is True, 'current decision required')
+    def independent(f):
+        identities = {str(f[k]).casefold() for k in ('reviewer', 'sender', 'author_identity')}
+        return author.casefold() not in identities and not identities.intersection(
+            str(x).casefold() for x in f['coordinator_identities'])
+    active = {f['fact_id']: f for f in latest.values() if not f['revoked'] and independent(f)}
+    need(isinstance(decision, dict) and decision.get('head') == head and decision.get('base_sha') == base_sha and decision.get('complete_inventory') is True, 'current decision required')
     fact = active.get(decision.get('fact_id'))
     need(fact is not None and decision.get('evidence_sha256') == fact['evidence_sha256'], 'genuine current independent fact required')
     need(fact['revision'] == head, 'import requires exact current revision')
     comparisons = []
+    def source_files(value):
+        need(isinstance(value, list) and 0 < len(value) < 300 and
+             all(text(f, maximum=500) and not f.startswith('/') and '..' not in f.split('/') for f in value)
+             and len(set(value)) == len(value), 'bounded source inventory required')
+        return sorted(value)
     def delta(old, new):
         need(callable(compare), 'actual comparison source required')
-        value = compare(old, new)
+        value = compare(base_sha, old, new)
         comparisons.append((old, new, copy.deepcopy(value)))
         need(isinstance(value, dict) and value.get('status') == 'ahead'
              and type(value.get('total_commits')) is int and 0 < value['total_commits'] <= 250
@@ -184,17 +207,16 @@ def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_fi
              sorted(c['files']) == sorted(f['filename'] for f in value['files']), 'affected coverage differs')
         # Exact original base-to-reviewed source list comes from the same trusted
         # source reader, never inferred by subtracting paths (renames/deletes).
-        old_files = compare(None, old['revision'])
+        old_files = compare(base_sha, None, old['revision'])
         comparisons.append((None, old['revision'], copy.deepcopy(old_files)))
-        need(isinstance(old_files, list), 'prior complete source inventory missing')
+        source_files(old_files)
         coverage(old, old_files, visiting)
-    need(isinstance(changed_files, list) and 0 < len(changed_files) < 300
-         and len(set(changed_files)) == len(changed_files), 'complete current source list required')
+    source_files(changed_files)
     if fact['coverage']['prior_fact'] is not None:
         need(callable(compare), 'actual comparison source required')
-        current_files = compare(None, head)
+        current_files = compare(base_sha, None, head)
         comparisons.append((None, head, copy.deepcopy(current_files)))
-        need(current_files == changed_files, 'current source inventory differs')
+        need(source_files(current_files) == source_files(changed_files), 'current source inventory differs')
     coverage(fact, changed_files, set())
     need(text(decision.get('rationale'), 20), 'reasoned decision missing')
     entries = decision.get('reviews')
@@ -203,6 +225,7 @@ def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_fi
     required = set(active) | coverage_ids | {fid for fid, _ in sticky}
     mapped = set()
     for inv in entries:
+        need(isinstance(inv, dict), 'disposition entry malformed')
         f = all_facts.get(inv.get('fact_id'))
         need(f is not None and f['fact_id'] not in mapped and inv.get('evidence_sha256') == f['evidence_sha256'], 'disposition evidence differs')
         mapped.add(f['fact_id'])
@@ -211,6 +234,7 @@ def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_fi
         need(isinstance(findings, list) and 0 < len(findings) <= 100, 'finding inventory required')
         names = set()
         for finding in findings:
+            need(isinstance(finding, dict), 'finding entry malformed')
             need(text(finding.get('id')) and finding['id'] not in names and finding.get('source') == 'body'
                  and type(finding.get('material')) is bool and text(finding.get('rationale'), 20), 'finding shape')
             names.add(finding['id'])
@@ -218,8 +242,8 @@ def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_fi
                 fresh = all_facts.get(finding.get('fresh_fact_id'))
                 need(finding.get('action') == 'resolved' and finding.get('tests_verified') is True
                      and text(finding.get('test_evidence'), 20) and fresh is not None
-                     and not fresh['revoked'] and fresh['reviewer'] != author
-                     and fresh['observed_at'] > f['observed_at']
+                     and not fresh['revoked'] and independent(fresh)
+                     and fresh['issued_at'] > f['issued_at']
                      and fresh['revision'] != f['revision'], 'material fix/tests/fresh review required')
                 delta(f['revision'], fresh['revision'])
                 # The current qualified primary chain must include the affected
@@ -234,7 +258,9 @@ def verify_snapshot(fetch, roots, *, repo, number, now, head, author, changed_fi
     current_keys = {(inv['fact_id'], f['id']) for inv in entries for f in inv['findings']}
     need(sticky <= current_keys, 'historical material finding omitted or renamed')
     for old, new, value in comparisons:
-        need(value == compare(old, new), 'comparison evidence changed')
+        fresh_value = compare(base_sha, old, new)
+        need((source_files(value) == source_files(fresh_value)) if old is None else value == fresh_value,
+             'comparison evidence changed')
     need(first == fetch(repo, number), 'bridge evidence changed')
     return dict(qualified=True, disposed=True, fact_id=fact['fact_id'], evidence_sha256=fact['evidence_sha256'])
 
@@ -248,12 +274,26 @@ def assess(bridge_fetch, trusted_snapshot, roots, *, repo, number, now, compare=
     port may come from PR source, an email URL, or an asserted coordinator copy.
     """
     first = trusted_snapshot(repo, number)
-    need(isinstance(first, dict) and set(first) == {'open', 'head', 'author', 'files', 'decisions'}, 'trusted snapshot shape')
-    need(first['open'] is True and sha(first['head']) and text(first['author']), 'current open PR required')
+    need(isinstance(first, dict) and set(first) == {'open', 'head', 'base_sha', 'author', 'files', 'decisions'}, 'trusted snapshot shape')
+    need(first['open'] is True and sha(first['head']) and sha(first['base_sha']) and text(first['author']), 'current open PR required')
     need(isinstance(first['decisions'], list) and first['decisions'], 'trusted coordinator history required')
     decision = first['decisions'][-1]
     result = verify_snapshot(bridge_fetch, roots, repo=repo, number=number, now=now,
-        head=first['head'], author=first['author'], changed_files=first['files'], compare=compare,
+        head=first['head'], base_sha=first['base_sha'], author=first['author'], changed_files=first['files'], compare=compare,
         decision=decision, historical_decisions=first['decisions'])
     need(first == trusted_snapshot(repo, number), 'head/source/decision evidence changed')
     return result
+
+
+def refusal_contract(function):
+    def wrapped(*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except (AttributeError, KeyError, TypeError, RecursionError, OverflowError) as e:
+            raise ValueError('malformed verification input') from e
+    return wrapped
+
+
+authenticate = refusal_contract(authenticate)
+verify_snapshot = refusal_contract(verify_snapshot)
+assess = refusal_contract(assess)

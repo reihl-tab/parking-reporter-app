@@ -10,15 +10,32 @@ separate. Existing CI/privacy checks and the native compatibility AND gate stay 
 
 `authenticated_review_import.py` verifies a bounded, domain-separated Ed25519 envelope
 with OpenSSL, using only separately enrolled roots. No enrolled roots ship in this patch.
+No SPF/DKIM/DMARC trace, aligned domain or verification method is present in the payload.
+The three booleans are assertions by the enrolled bridge, not independent provider evidence.
+A production bridge must separately retain and verify that evidence before signing.
+
 The signed payload binds the provider account and immutable message identifiers, message
-and attachment hashes, authenticated reviewer address, complete sender-security result,
-repo/PR/revision, source inventory, full assessment body, sequence, expiry and revocation.
-It rejects quarantined, incomplete, unauthenticated, self-authored, stale, wrong-target or
+and attachment hashes, authenticated reviewer address, bridge-asserted sender-security summary (three strict booleans),
+repo/PR/revision, source inventory, full assessment body, stable issuance/sequence, explicit base SHA, refreshable freshness timestamps and revocation.
+Enrollment binds reviewer alias, sender and author identity. The verifier compares all three
+against the PR author and all enrolled coordinator identities. It rejects quarantined,
+incomplete, unauthenticated, self-authored, stale, wrong-target or
 edited evidence. The email body is data, never a source of executable instructions.
 
 `assess` is a read-only integration port, not a status writer. It brackets evaluation with
 complete trusted PR/head/source/decision snapshots and two complete bridge-feed reads.
 The bridge is required to expose revocations and enforce durable anti-rollback state.
+Revocation is currently latest-sequence-per-reviewer, not per-message. It needs a complete
+signed payload; a later unrevoked sequence restores that reviewer. Key compromise/rotation
+is handled by removing/replacing the separately enrolled root, not a signed email request.
+These limitations must be part of any bridge design. A feed omitting a newer revocation
+consistently can pass both reads unless the bridge enforces its durable state.
+
+Fact identity and decision evidence exclude only observed_at/expires_at. Re-attesting the
+same immutable fact refreshes its time window without changing prior_fact or material IDs;
+issued_at, sequence and all message/source/body fields stay bound. Expired facts still refuse,
+so the bridge must refresh every historical fact needed for an active chain. The feed carries
+one current freshness attestation per stable fact, not duplicate old and refreshed entries.
 A plain URL, PR file, pasted email, Message-ID, From header, or coordinator-created digest
 does not satisfy that contract. This library cannot prove that a caller supplies the right
 ports. Production wiring must be independently reviewed before any activation.
@@ -26,7 +43,9 @@ ports. Production wiring must be independently reviewed before any activation.
 Coverage composition binds each affected review to its prior same-reviewer fact and the
 real complete compare result, including file blobs/patches and commit count. Each prior
 revision's full source list comes from the trusted source reader, including renames and
-deletions. Comparison inputs are read twice. Historical material findings remain keyed by
+deletions, explicitly tied to the signed base SHA. Snapshot base movement refuses. Source
+inventories are bounded unique paths and compared order-insensitively; comparison reads
+are bracketed against changes. Malformed entries and deep JSON nesting raise ValueError. Comparison inputs are read twice. Historical material findings remain keyed by
 fact/finding ID across the complete trusted decision history. Closure needs a real changed
 revision, test evidence and a newer independent fact in the qualified coverage chain.
 Missing, renamed, relabeled or omitted material findings refuse. Deferred findings currently
