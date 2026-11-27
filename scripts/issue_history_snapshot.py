@@ -122,6 +122,11 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
             permitted={'original.png','original.jpg','original.jpeg'}
             if report.get('status')=='filed_photos_attached':
                 permitted={receipt['manifest']['originals'][0]['path']}
+                # Legacy scalar photo anchors the first original; authenticate the
+                # currently scanned pair against its own exact nested path.
+                matching_originals=[o for o in receipt['manifest']['originals'] if o['sha256']==original_sha]
+                need(len(matching_originals)==1,'accepted archive original ambiguous')
+                photo_path=str(parent/matching_originals[0]['path'])
             need(report.get('photo') in permitted and
                  photo_path in snapshot.entries and
                  hashlib.sha256(snapshot.read(photo_path,25*1024*1024)).hexdigest()==original_sha,
