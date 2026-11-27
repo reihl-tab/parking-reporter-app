@@ -1,6 +1,8 @@
 package io.github.reihlinstinct.reporter.municipal
 
 import org.junit.Assert.assertEquals
+import org.json.JSONObject
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -15,6 +17,21 @@ class SharedMunicipalSubmissionContractTest {
     )
     private val jpeg = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1)
 
+    // /__mock/stats.requests is a flat object of integer endpoint counters.
+    // Compare every key and value, independent of JSON object key order.
+    private fun JSONObject.requestCounts(): Map<String, Int> =
+        keys().asSequence().associateWith { get(it) as Int }
+
+    @Test fun requestCounterComparisonRetainsEveryEndpointAndCount() {
+        val original = JSONObject().put("Login", 1).put("CreateCase", 1)
+        val reordered = JSONObject().put("CreateCase", 1).put("Login", 1)
+        assertEquals(original.requestCounts(), reordered.requestCounts())
+        assertNotEquals(original.requestCounts(), JSONObject().put("Login", 1).requestCounts())
+        assertNotEquals(original.requestCounts(), JSONObject().put("Login", 1).put("CreateCase", 1)
+            .put("AddFileToCase", 1).requestCounts())
+        assertNotEquals(original.requestCounts(), JSONObject().put("Login", 2).put("CreateCase", 1).requestCounts())
+    }
+
     @Test fun confirmedCompletionShortCircuitsWithoutAnyFurtherHttp() {
         SharedPythonMunicipalServer.start().use { server ->
             val store = InMemorySubmissionStateStore()
@@ -25,7 +42,7 @@ class SharedMunicipalSubmissionContractTest {
             assertEquals(listOf("prepared", "contact_writing", "contact_ready", "creating", "created", "attaching", "complete"), store.writes)
             val before = server.counts()
             assertTrue(machine.submit(store, linkedMapOf(), linkedMapOf(), jpeg) is SubmissionResult.AlreadySubmitted)
-            assertTrue(before.similar(server.counts()))
+            assertEquals(before.requestCounts(), server.counts().requestCounts())
             assertEquals(1, before.getInt("CreateCase"))
             assertEquals(1, before.getInt("AddFileToCase"))
         }
@@ -64,7 +81,7 @@ class SharedMunicipalSubmissionContractTest {
                 assertThrows(mode, MunicipalReviewNeededException::class.java) {
                     machine.submit(store, linkedMapOf(), linkedMapOf(), jpeg)
                 }
-                assertTrue(mode, before.similar(server.counts()))
+                assertEquals(mode, before.requestCounts(), server.counts().requestCounts())
             }
         }
     }
@@ -87,7 +104,7 @@ class SharedMunicipalSubmissionContractTest {
                 assertThrows(mode, MunicipalReviewNeededException::class.java) {
                     machine.submit(store, linkedMapOf(), linkedMapOf(), jpeg)
                 }
-                assertTrue(mode, before.similar(server.counts()))
+                assertEquals(mode, before.requestCounts(), server.counts().requestCounts())
                 val result = machine.submit(store, linkedMapOf(), linkedMapOf(), jpeg, retryPhoto = true)
                 assertTrue(mode, result is SubmissionResult.Submitted)
                 assertEquals(mode, savedCase, result.case)
