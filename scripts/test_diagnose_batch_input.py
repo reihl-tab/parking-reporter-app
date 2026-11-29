@@ -39,6 +39,17 @@ class ProbeTests(unittest.TestCase):
   self.assertIs(reader_for(dict(BATCH_CONFIRM='FILE_APPROVED_REPORT_BATCH_ONCE')),validate_report)
   self.assertIs(reader_for(dict(BATCH_CONFIRM='FILE_APPROVED_ISSUE_BATCH_ONCE')),validate_issue)
   self.assertIs(reader_for({}),validate_issue)
+ def test_legacy_batch_kind_and_unknown_values_are_refused_before_any_fetch(self):
+  for kind in ['FILE_APPROVED_BATCH_ONCE','','synthetic-other']:
+   with self.assertRaises(ValueError):reader_for(dict(BATCH_CONFIRM=kind))
+   events=[];out=io.StringIO()
+   with contextlib.redirect_stdout(out):
+    result=diagnose(dict(BATCH_CONFIRM=kind),source=lambda _:events.append('source'),fetch=lambda *a,**k:events.append('fetch'))
+   self.assertEqual(result,1);self.assertEqual(events,[]);self.assertIn('phase=SOURCE',out.getvalue())
+ def test_workflow_input_offers_only_the_two_supported_kinds(self):
+  text=(Path(__file__).resolve().parents[1]/'.github/workflows/diagnose-batch-input.yml').read_text()
+  self.assertIn('type: choice',text);self.assertIn('- FILE_APPROVED_REPORT_BATCH_ONCE',text);self.assertIn('- FILE_APPROVED_ISSUE_BATCH_ONCE',text)
+  self.assertNotIn('- FILE_APPROVED_BATCH_ONCE',text)
  def test_workflow_has_no_municipal_identity_or_write_paths(self):
   text=(Path(__file__).resolve().parents[1]/'.github/workflows/diagnose-batch-input.yml').read_text()
   for absent in ['REPORTER_','J106_','VPN_','contents: write','issues: write','approved_batch_worker.py']:

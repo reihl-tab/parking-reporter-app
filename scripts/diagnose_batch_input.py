@@ -18,13 +18,22 @@ def validate_report(path):
 
 
 def reader_for(env):
-    return validate_report if env.get('BATCH_CONFIRM') == 'FILE_APPROVED_REPORT_BATCH_ONCE' else validate_issue
+    # Only the two package kinds this diagnostic has a reader for. The legacy FILE_APPROVED_BATCH_ONCE
+    # car-case kind is accepted by the worker but has no reader here, so refuse it instead of
+    # validating it against the wrong schema.
+    kind = env.get('BATCH_CONFIRM', 'FILE_APPROVED_ISSUE_BATCH_ONCE')
+    if kind == 'FILE_APPROVED_REPORT_BATCH_ONCE':
+        return validate_report
+    if kind == 'FILE_APPROVED_ISSUE_BATCH_ONCE':
+        return validate_issue
+    raise ValueError('unsupported package kind')
 
 
 def diagnose(env, *, source=source_guard, fetch=stage, decrypt=subprocess.run, reader=None,
              root_parent=None, opener=None):
     phase='SOURCE';root=None
     try:
+        chosen = reader or reader_for(env)  # refuse an unsupported kind before any fetch
         # Reuse all main/owner/expiry/pin/green-source checks. No submission follows.
         source(env)
         phase='STAGING'
@@ -50,7 +59,7 @@ def diagnose(env, *, source=source_guard, fetch=stage, decrypt=subprocess.run, r
                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
         print('BATCH_INPUT_PHASE DECRYPT_OK')
         phase='VALIDATE'
-        (reader or reader_for(env))(root/'input.zip')
+        chosen(root/'input.zip')
         print('BATCH_INPUT_PHASE VALIDATE_OK')
         return 0
     except BaseException:

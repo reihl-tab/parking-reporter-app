@@ -18,7 +18,10 @@ on:
         description: Package kind to read (default issue batch; use FILE_APPROVED_REPORT_BATCH_ONCE for general report batches)
         required: false
         default: FILE_APPROVED_ISSUE_BATCH_ONCE
-        type: string
+        type: choice
+        options:
+          - FILE_APPROVED_ISSUE_BATCH_ONCE
+          - FILE_APPROVED_REPORT_BATCH_ONCE
 permissions:
   contents: read
   checks: read
