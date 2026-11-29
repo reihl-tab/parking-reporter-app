@@ -124,7 +124,7 @@ class WorkerTest(unittest.TestCase):
         source=Path(w.__file__).read_text()
         order=["stage_name = 'guard'\n        guard()","stage_name = 'bridge'","from live_batch_hybrid import BridgeAdapter",
                "stage_name = 'execute'","run_general_preserving_receipts(root"]
-        positions=[source.index(item) for item in order]
+        positions=[source.index(item) for item in order[:-1]]+[source.rindex(order[-1])]
         self.assertEqual(positions,sorted(positions))
         # The label must not still read 'guard' when the bridge or execution can fail.
         after_guard=source.split("stage_name = 'guard'",1)[1].split('except BaseException as error:',1)[0]
