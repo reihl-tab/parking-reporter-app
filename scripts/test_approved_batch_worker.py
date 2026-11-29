@@ -120,6 +120,16 @@ class WorkerTest(unittest.TestCase):
         self.assertIn('APPROVED_BATCH_STOPPED_RECONCILE_NO_REPLAY',text)
         self.assertNotIn('batch route not activated',text)
 
+    def test_stage_label_moves_past_guard_through_bridge_and_execution(self):
+        source=Path(w.__file__).read_text()
+        order=["stage_name = 'guard'\n        guard()","stage_name = 'bridge'","from live_batch_hybrid import BridgeAdapter",
+               "stage_name = 'execute'","run_general_preserving_receipts(root"]
+        positions=[source.index(item) for item in order]
+        self.assertEqual(positions,sorted(positions))
+        # The label must not still read 'guard' when the bridge or execution can fail.
+        after_guard=source.split("stage_name = 'guard'",1)[1].split('except BaseException as error:',1)[0]
+        self.assertNotIn("stage_name = 'guard'",after_guard)
+
     def test_private_git_fetch_has_fixed_url_no_checkout_no_inherited_secrets(self):
         import tempfile, io, json
         env=dict(PATH='/synthetic/bin',BATCH_PRIVATE_CONTENTS_TOKEN='synthetic-token',UNRELATED_SECRET='do-not-inherit')

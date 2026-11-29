@@ -318,6 +318,7 @@ def main():
 
         stage_name = 'guard'
         guard()
+        stage_name = 'bridge'
         child.update(BATCH_CASES_AUTHORIZED='APPROVED_REPORTS_ONCE' if general or issue else 'APPROVED_CASES_ONCE',
                      BATCH_PRIVATE_ROOT=str(root))
         cp = Path('app/build/batch-bridge/classpath.txt').read_text().strip()
@@ -327,6 +328,7 @@ def main():
             bridge_class = 'ApprovedReportBatchBridge' if general or issue else 'ApprovedCaseBatchBridge'
             adapter = BridgeAdapter(['java','-cp',cp,'io.github.reihlinstinct.reporter.municipal.'+bridge_class],child,error)
             claims = lambda original: PrivateTrialClaim(original,env['BATCH_PRIVATE_CONTENTS_TOKEN'],password)
+            stage_name = 'execute'  # Municipal execution and receipt writing: guard() above is done.
             if issue:
                 from ci_issue_batch import execute as execute_issues
                 done=[]
