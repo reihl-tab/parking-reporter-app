@@ -110,6 +110,16 @@ class WorkerTest(unittest.TestCase):
             self.assertEqual(w.main(),1)
             guard.assert_not_called();snapshot.assert_not_called()
 
+    def test_refusal_logs_only_stage_token_and_exception_class(self):
+        import io, contextlib
+        out=io.StringIO()
+        with patch.object(w.sys,'argv',['worker']), patch.dict(w.os.environ,{},clear=True), contextlib.redirect_stdout(out):
+            self.assertEqual(w.main(),1)
+        text=out.getvalue()
+        self.assertIn('APPROVED_BATCH_STAGE stage=start error=',text)
+        self.assertIn('APPROVED_BATCH_STOPPED_RECONCILE_NO_REPLAY',text)
+        self.assertNotIn('batch route not activated',text)
+
     def test_private_git_fetch_has_fixed_url_no_checkout_no_inherited_secrets(self):
         import tempfile, io, json
         env=dict(PATH='/synthetic/bin',BATCH_PRIVATE_CONTENTS_TOKEN='synthetic-token',UNRELATED_SECRET='do-not-inherit')

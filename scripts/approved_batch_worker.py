@@ -258,6 +258,7 @@ def main():
             print('APPROVED_BATCH_SOURCE_REFUSED ' + diagnostics.reason(error)); return 1
     root = Path('/tmp/approved-case-batch')
     adapter = None
+    stage_name = 'start'
     try:
         need(not sys.argv[1:], 'batch arguments refused')
         need(env.get('APPROVED_BATCH_ROUTE_ENABLED') == 'APPROVED_BATCH_V1', 'batch route not activated')
@@ -266,13 +267,16 @@ def main():
         except BaseException as error:
             print('APPROVED_BATCH_SOURCE_REFUSED ' + diagnostics.reason(error))
             raise
+        stage_name = 'identity'
         child = take_bridge_identity(env)  # Before OpenSSL/Git: identity is JVM-only.
         os.umask(0o077); root.mkdir(mode=0o700, exist_ok=False)
+        stage_name = 'fetch'
         from fetch_live_batch import stage
         stage(root/'input.zip.enc', env=env, encrypted_only=True)
         subprocess.run(['openssl','enc','-d','-aes-256-cbc','-pbkdf2','-md','sha256','-iter','200000',
                         '-in',str(root/'input.zip.enc'),'-out',str(root/'input.zip'),'-pass','env:TRIAL_DATA_KEY'],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        stage_name = 'validate'
         issue = env.get('BATCH_CONFIRM') == 'FILE_APPROVED_ISSUE_BATCH_ONCE'
         general = env.get('BATCH_CONFIRM') == 'FILE_APPROVED_REPORT_BATCH_ONCE'
         if issue:
@@ -288,6 +292,7 @@ def main():
         else:
             cases, trials, photos, photo_oids = validate(root/'input.zip')
             stage_photos(root, trials, photos)
+        stage_name = 'history'
         heads = private_heads(env)
         snapshots = history_snapshot(root, env, heads, photo_oids)
         password = env['TRIAL_DATA_KEY'].encode()
@@ -311,6 +316,7 @@ def main():
             # immediately before the controller preflight/reservation boundary.
             need(approved == trials and private_heads(env) == heads, 'batch history changed before reservation')
 
+        stage_name = 'guard'
         guard()
         child.update(BATCH_CASES_AUTHORIZED='APPROVED_REPORTS_ONCE' if general or issue else 'APPROVED_CASES_ONCE',
                      BATCH_PRIVATE_ROOT=str(root))
@@ -340,7 +346,9 @@ def main():
                               reconcile=reconcile_current, guard=guard, run_id=env['GITHUB_RUN_ID'])
                 (root/'result.json.enc').write_bytes(encrypt_record({'reports':results}, password))
         print('APPROVED_BATCH_COMPLETE_ENCRYPTED_RECEIPTS_NO_REPLAY'); return 0
-    except BaseException:
+    except BaseException as error:
+        # Fixed stage token and exception class name only: never the message (may hold private detail).
+        print('APPROVED_BATCH_STAGE stage=' + stage_name + ' error=' + type(error).__name__)
         print('APPROVED_BATCH_STOPPED_RECONCILE_NO_REPLAY'); return 1
     finally:
         if adapter is not None: adapter.close()
