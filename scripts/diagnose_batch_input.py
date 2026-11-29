@@ -8,10 +8,20 @@ import urllib.error
 import urllib.request
 from approved_batch_worker import source_guard
 from fetch_live_batch import stage, NoRedirect
-from issue_batch_package import validate
+from issue_batch_package import validate as validate_issue
 
 
-def diagnose(env, *, source=source_guard, fetch=stage, decrypt=subprocess.run, reader=validate,
+def validate_report(path):
+    # General report batches use their own package schema, not the issue-package reader.
+    from approved_report_batch import validate_batch_package
+    return validate_batch_package(path)
+
+
+def reader_for(env):
+    return validate_report if env.get('BATCH_CONFIRM') == 'FILE_APPROVED_REPORT_BATCH_ONCE' else validate_issue
+
+
+def diagnose(env, *, source=source_guard, fetch=stage, decrypt=subprocess.run, reader=None,
              root_parent=None, opener=None):
     phase='SOURCE';root=None
     try:
@@ -40,7 +50,7 @@ def diagnose(env, *, source=source_guard, fetch=stage, decrypt=subprocess.run, r
                 stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
         print('BATCH_INPUT_PHASE DECRYPT_OK')
         phase='VALIDATE'
-        reader(root/'input.zip')
+        (reader or reader_for(env))(root/'input.zip')
         print('BATCH_INPUT_PHASE VALIDATE_OK')
         return 0
     except BaseException:

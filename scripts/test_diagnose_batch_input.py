@@ -1,6 +1,6 @@
 import contextlib,io,tempfile,unittest,urllib.error
 from pathlib import Path
-from diagnose_batch_input import diagnose
+from diagnose_batch_input import diagnose, reader_for, validate_issue, validate_report
 
 class ProbeTests(unittest.TestCase):
  def exercise(self,fail=None):
@@ -35,6 +35,10 @@ class ProbeTests(unittest.TestCase):
   out=io.StringIO()
   with contextlib.redirect_stdout(out):self.assertEqual(1,diagnose(env,source=lambda _:None,opener=Opener()))
   self.assertIn('status=404',out.getvalue());self.assertNotIn('secret-canary',out.getvalue());self.assertNotIn('https',out.getvalue())
+ def test_reader_follows_confirm_kind_report_vs_issue(self):
+  self.assertIs(reader_for(dict(BATCH_CONFIRM='FILE_APPROVED_REPORT_BATCH_ONCE')),validate_report)
+  self.assertIs(reader_for(dict(BATCH_CONFIRM='FILE_APPROVED_ISSUE_BATCH_ONCE')),validate_issue)
+  self.assertIs(reader_for({}),validate_issue)
  def test_workflow_has_no_municipal_identity_or_write_paths(self):
   text=(Path(__file__).resolve().parents[1]/'.github/workflows/diagnose-batch-input.yml').read_text()
   for absent in ['REPORTER_','J106_','VPN_','contents: write','issues: write','approved_batch_worker.py']:

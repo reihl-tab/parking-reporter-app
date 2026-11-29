@@ -14,6 +14,11 @@ on:
       expires_at:
         required: true
         type: string
+      confirm:
+        description: Package kind to read (default issue batch; use FILE_APPROVED_REPORT_BATCH_ONCE for general report batches)
+        required: false
+        default: FILE_APPROVED_ISSUE_BATCH_ONCE
+        type: string
 permissions:
   contents: read
   checks: read
@@ -42,7 +47,7 @@ jobs:
           BATCH_APPROVED_OUTER_SHA256: ${{ inputs.outer_sha256 }}
           SUBMISSION_EXPIRES_AT: ${{ inputs.expires_at }}
           TRIAL_OTHER_WRITERS_FENCED: CONFIRMED
-          BATCH_CONFIRM: FILE_APPROVED_ISSUE_BATCH_ONCE
+          BATCH_CONFIRM: ${{ inputs.confirm }}
           PRIVATE_LOOKUP_READ_TOKEN: ${{ secrets.BATCH_PRIVATE_CONTENTS_TOKEN }}
           TRIAL_DATA_KEY: ${{ secrets.TRIAL_DATA_KEY }}
         run: /tmp/batch-input-check-venv/bin/python scripts/diagnose_batch_input.py
