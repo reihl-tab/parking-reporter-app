@@ -11,8 +11,8 @@ object PassportSubmission {
      * Scheme (v4): normalize = Unicode NFKC, keep letters and digits only, upper-case (Locale.ROOT).
      * Hash = SHA-256 of "reporter-passport-id-v4:" + normalized, first 8 bytes as an unsigned
      * big-endian number, modulo 5*10^7. The quotient by 10^7 (0..4) plus 5 is the first digit (always
-     * 5 to 9, no rejection loop; most real Israeli IDs start with 2 or 3); the remainder is the other
-     * 7 digits, left-padded. Check digit = the standard Israeli ID check digit over the 8 digits. Result: a 9-digit value (8 hash + 1 check) that always
+     * 5 to 9, no rejection loop; most real Israeli IDs start with 2 or 3); the remainder (zero-filled to 7 places) is the
+     * other 7 digits. Check digit = the standard Israeli ID check digit over the 8 digits. Result: a 9-digit value (8 hash + 1 check) that always
      * passes the city's check-digit validation. It is a hash, not a real ID, and is disclosed as such.
      */
     private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v4:"
@@ -88,7 +88,7 @@ object PassportSubmission {
         val passport = settings.passportNumber.trim()
         val suffix = passport.takeLast(minOf(3, (passport.length - 1).coerceAtLeast(0)))
         val passportLine = if (settings.passportMode) "הדיווח נשלח על ידי בעל/ת דרכון שמספרו xxxxx" + suffix +
-            "; המדווח/ת אינו/ה מחזיק/ה בתעודת זהות ישראלית. בשדה תעודת הזהות בממשק נשלח מספר מזהה שנגזר מהדרכון בגיבוב (" + idForPayload(settings) + "), ולא מספר תעודת זהות של המדווח/ת." else ""
+            "; המדווח/ת אינו/ה מחזיק/ה בתעודת זהות ישראלית. בשדה תעודת הזהות בממשק נשלח מספר מזהה שנגזר מהדרכון בגיבוב (" + idForPayload(settings) + "), ולא מספר תעודת זהות של המדווח/ת. ייתכן שהמספר חופף במקרה למספר תעודת זהות אמיתי של אדם אחר." else ""
         val phoneLine = if (!isIsraeliPhone(settings.phone)) "מספר הטלפון של המדווח/ת ליצירת קשר הוא " + MunicipalPayloads.normalizePhone(settings.phone) +
             ". בשדה הטלפון בממשק נשלח מספר מציין מקום " + INTERNATIONAL_PHONE_PLACEHOLDER + ", ולא מספר הטלפון של המדווח/ת." else ""
         return listOf(passportLine, phoneLine).filter { it.isNotEmpty() }.joinToString("\n")

@@ -68,4 +68,16 @@ class PassportDerivedIdTest {
         assertTrue(!PassportSubmission.validPassport("---"))
         assertTrue(runCatching { PassportSubmission.derivedId("- -") }.isFailure)
     }
+
+    @Test fun nonLatinSharpSAndDottedIAreFoldedConsistently() {
+        assertEquals(PassportSubmission.derivedId("STRASSE1"), PassportSubmission.derivedId("Straße1"))
+        assertEquals("960997880", PassportSubmission.derivedId("Straße1"))
+        assertEquals("800996738", PassportSubmission.derivedId("İSTANBUL1"))
+        assertEquals("551703630", PassportSubmission.derivedId("דרכון12"))
+    }
+
+    @Test fun disclosureSaysTheNumberCanCoincideWithARealId() {
+        val s = ReporterSettings(firstName = "Test", lastName = "User", phone = "0501234567", idNumber = "", email = "t@example.com", passportMode = true, passportNumber = "SYNTHETIC-PASSPORT")
+        assertTrue(PassportSubmission.disclosure(s).contains("ייתכן שהמספר חופף במקרה למספר תעודת זהות אמיתי"))
+    }
 }
