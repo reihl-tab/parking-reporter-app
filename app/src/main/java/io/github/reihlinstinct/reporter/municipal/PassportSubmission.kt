@@ -5,7 +5,47 @@ import io.github.reihlinstinct.reporter.security.ReporterSettings
 /** Explicit owner-approved compatibility mode, not a verified municipal passport contract. */
 object PassportSubmission {
     // TODO: remove once a verified municipal passport contact type is supported.
-    const val COMPATIBILITY_ID = "123456782"
+    /**
+     * Deterministic stand-in for the city ID field, derived from the whole passport number.
+     *
+     * Scheme (v1): normalize = Unicode NFKC, keep letters and digits only, upper-case (Locale.ROOT).
+     * Hash = SHA-256 of "reporter-passport-id-v1:" + normalized, first 8 bytes as an unsigned
+     * big-endian number, modulo 10^7, left-padded to 7 digits. Check digit = the standard Israeli
+     * ID check digit computed over "0" + those 7 digits. Result: 8 digits (7 hash + 1 check); the
+     * value sent in the 9-digit ID field is "0" + the 8 digits, so it always passes the city's
+     * check-digit validation. It is a hash, not a real ID, and is disclosed as such.
+     */
+    private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v1:"
+    fun normalizePassport(number: String): String =
+        java.text.Normalizer.normalize(number, java.text.Normalizer.Form.NFKC)
+            .filter { Character.isLetterOrDigit(it) }
+            .uppercase(java.util.Locale.ROOT)
+    /** Israeli ID check digit for the first 8 digits of a 9-digit ID. */
+    fun israeliCheckDigit(first8: String): Int {
+        require(first8.length == 8 && first8.all { it in '0'..'9' })
+        var total = 0
+        first8.forEachIndexed { i, ch ->
+            val product = (ch - '0') * (if (i % 2 == 0) 1 else 2)
+            total += if (product > 9) product - 9 else product
+        }
+        return (10 - total % 10) % 10
+    }
+    /** Exactly 8 digits: 7 hash digits followed by the check digit. */
+    fun derivedEightDigits(passportNumber: String): String {
+        val normalized = normalizePassport(passportNumber)
+        require(normalized.isNotEmpty())
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((ID_DERIVATION_DOMAIN + normalized).toByteArray(Charsets.UTF_8))
+        var value = 0L
+        for (i in 0 until 8) value = (value shl 8) or (digest[i].toLong() and 0xff)
+        val core = java.lang.Long.remainderUnsigned(value, 10_000_000L).toString().padStart(7, '0')
+        return core + israeliCheckDigit("0$core")
+    }
+    /** The 9-digit value sent in the city ID field for a passport holder. */
+    fun idForPayload(settings: ReporterSettings): String {
+        require(validPassport(settings.passportNumber))
+        return "0" + derivedEightDigits(settings.passportNumber)
+    }
     // User-chosen: user states the 057 prefix is unassigned; unverified by us.
     // TODO remove with native international support.
     const val INTERNATIONAL_PHONE_PLACEHOLDER = "0571234567"
@@ -47,7 +87,7 @@ object PassportSubmission {
         val passport = settings.passportNumber.trim()
         val suffix = passport.takeLast(minOf(3, (passport.length - 1).coerceAtLeast(0)))
         val passportLine = if (settings.passportMode) "הדיווח נשלח על ידי בעל/ת דרכון שמספרו xxxxx" + suffix +
-            "; המדווח/ת אינו/ה מחזיק/ה בתעודת זהות ישראלית. בשדה תעודת הזהות בממשק נשלח מספר מציין מקום " + COMPATIBILITY_ID + ", ולא מספר תעודת זהות של המדווח/ת." else ""
+            "; המדווח/ת אינו/ה מחזיק/ה בתעודת זהות ישראלית. בשדה תעודת הזהות בממשק נשלח מספר מזהה שנגזר מהדרכון בגיבוב (" + idForPayload(settings) + "), ולא מספר תעודת זהות של המדווח/ת." else ""
         val phoneLine = if (!isIsraeliPhone(settings.phone)) "מספר הטלפון של המדווח/ת ליצירת קשר הוא " + MunicipalPayloads.normalizePhone(settings.phone) +
             ". בשדה הטלפון בממשק נשלח מספר מציין מקום " + INTERNATIONAL_PHONE_PLACEHOLDER + ", ולא מספר הטלפון של המדווח/ת." else ""
         return listOf(passportLine, phoneLine).filter { it.isNotEmpty() }.joinToString("\n")
