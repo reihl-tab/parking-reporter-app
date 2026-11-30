@@ -19,10 +19,10 @@ class PassportDerivedIdTest {
 
     @Test fun knownVectorsMatchTheDocumentedScheme() {
         // Vectors computed independently with Python hashlib (SHA-256, first 8 bytes mod 10^7).
-        assertEquals("231826041", PassportSubmission.derivedId("SYNTHETIC-PASSPORT"))
-        assertEquals("912917010", PassportSubmission.derivedId("AB1234567"))
-        assertEquals("302715701", PassportSubmission.derivedId("12345678"))
-        assertEquals("977215169", PassportSubmission.derivedId("ABC"))
+        assertEquals("988495099", PassportSubmission.derivedId("SYNTHETIC-PASSPORT"))
+        assertEquals("684949886", PassportSubmission.derivedId("AB1234567"))
+        assertEquals("144172293", PassportSubmission.derivedId("12345678"))
+        assertEquals("575737234", PassportSubmission.derivedId("ABC"))
     }
 
     @Test fun deterministicAndNormalizedSoFormattingDoesNotChangeTheValue() {
@@ -47,6 +47,10 @@ class PassportDerivedIdTest {
         }
     }
 
+    @Test fun firstDigitIsNeverTwoOrThree() {
+        for (i in 0 until 5000) assertTrue(PassportSubmission.derivedId("Q" + i)[0] !in "23")
+    }
+
     @Test fun checkDigitKnownValues() {
         assertEquals(2, PassportSubmission.israeliCheckDigit("12345678"))
         assertEquals(8, PassportSubmission.israeliCheckDigit("00000001"))
@@ -54,8 +58,8 @@ class PassportDerivedIdTest {
 
     @Test fun payloadUsesTheDerivedIdNotThePlaceholder() {
         val s = ReporterSettings(firstName = "Test", lastName = "User", phone = "0501234567", idNumber = "", email = "t@example.com", passportMode = true, passportNumber = "SYNTHETIC-PASSPORT")
-        assertEquals("231826041", PassportSubmission.idForPayload(s))
-        assertTrue(PassportSubmission.disclosure(s).contains("(231826041)"))
+        assertEquals("988495099", PassportSubmission.idForPayload(s))
+        assertTrue(PassportSubmission.disclosure(s).contains("(988495099)"))
         assertTrue(!PassportSubmission.disclosure(s).contains("123456782"))
         assertTrue(!PassportSubmission.disclosure(s).contains("SYNTHETIC-PASSPORT"))
     }
