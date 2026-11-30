@@ -19,31 +19,31 @@ class PassportDerivedIdTest {
 
     @Test fun knownVectorsMatchTheDocumentedScheme() {
         // Vectors computed independently with Python hashlib (SHA-256, first 8 bytes mod 10^7).
-        assertEquals("48463665", PassportSubmission.derivedEightDigits("SYNTHETIC-PASSPORT"))
-        assertEquals("52870227", PassportSubmission.derivedEightDigits("AB1234567"))
-        assertEquals("56275944", PassportSubmission.derivedEightDigits("12345678"))
-        assertEquals("17123746", PassportSubmission.derivedEightDigits("ABC"))
+        assertEquals("231826041", PassportSubmission.derivedId("SYNTHETIC-PASSPORT"))
+        assertEquals("912917010", PassportSubmission.derivedId("AB1234567"))
+        assertEquals("302715701", PassportSubmission.derivedId("12345678"))
+        assertEquals("977215169", PassportSubmission.derivedId("ABC"))
     }
 
     @Test fun deterministicAndNormalizedSoFormattingDoesNotChangeTheValue() {
-        val a = PassportSubmission.derivedEightDigits("SYNTHETIC-PASSPORT")
-        repeat(5) { assertEquals(a, PassportSubmission.derivedEightDigits("SYNTHETIC-PASSPORT")) }
+        val a = PassportSubmission.derivedId("SYNTHETIC-PASSPORT")
+        repeat(5) { assertEquals(a, PassportSubmission.derivedId("SYNTHETIC-PASSPORT")) }
         for (variant in listOf("synthetic passport", " Synthetic-Passport ", "SYNTHETIC PASSPORT", "ＳＹＮＴＨＥＴＩＣ-ＰＡＳＳＰＯＲＴ")) {
-            assertEquals(a, PassportSubmission.derivedEightDigits(variant))
+            assertEquals(a, PassportSubmission.derivedId(variant))
         }
     }
 
     @Test fun differentPassportsGiveDifferentValuesAndWholeStringIsHashed() {
-        val values = listOf("AB1234567", "AB1234568", "BA1234567", "AB12345670", "XY1234567").map(PassportSubmission::derivedEightDigits)
+        val values = listOf("AB1234567", "AB1234568", "BA1234567", "AB12345670", "XY1234567").map(PassportSubmission::derivedId)
         assertEquals(values.size, values.toSet().size)
-        assertNotEquals(PassportSubmission.derivedEightDigits("AB1234567"), PassportSubmission.derivedEightDigits("1234567"))
+        assertNotEquals(PassportSubmission.derivedId("AB1234567"), PassportSubmission.derivedId("1234567"))
     }
 
-    @Test fun outputIsEightDigitsAndPaddedFormPassesTheIsraeliCheck() {
+    @Test fun outputIsNineDigitsAndPassesTheIsraeliCheck() {
         for (i in 0 until 2000) {
-            val eight = PassportSubmission.derivedEightDigits("P" + i * 7919)
-            assertTrue(eight.matches(Regex("[0-9]{8}")))
-            assertTrue(israeliValid("0$eight"))
+            val id = PassportSubmission.derivedId("P" + i * 7919)
+            assertTrue(id.matches(Regex("[0-9]{9}")))
+            assertTrue(israeliValid(id))
         }
     }
 
@@ -54,14 +54,14 @@ class PassportDerivedIdTest {
 
     @Test fun payloadUsesTheDerivedIdNotThePlaceholder() {
         val s = ReporterSettings(firstName = "Test", lastName = "User", phone = "0501234567", idNumber = "", email = "t@example.com", passportMode = true, passportNumber = "SYNTHETIC-PASSPORT")
-        assertEquals("048463665", PassportSubmission.idForPayload(s))
-        assertTrue(PassportSubmission.disclosure(s).contains("(048463665)"))
+        assertEquals("231826041", PassportSubmission.idForPayload(s))
+        assertTrue(PassportSubmission.disclosure(s).contains("(231826041)"))
         assertTrue(!PassportSubmission.disclosure(s).contains("123456782"))
         assertTrue(!PassportSubmission.disclosure(s).contains("SYNTHETIC-PASSPORT"))
     }
 
     @Test fun passportWithoutLettersOrDigitsIsRejected() {
         assertTrue(!PassportSubmission.validPassport("---"))
-        assertTrue(runCatching { PassportSubmission.derivedEightDigits("- -") }.isFailure)
+        assertTrue(runCatching { PassportSubmission.derivedId("- -") }.isFailure)
     }
 }

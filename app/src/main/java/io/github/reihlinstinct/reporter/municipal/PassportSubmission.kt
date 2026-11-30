@@ -8,14 +8,13 @@ object PassportSubmission {
     /**
      * Deterministic stand-in for the city ID field, derived from the whole passport number.
      *
-     * Scheme (v1): normalize = Unicode NFKC, keep letters and digits only, upper-case (Locale.ROOT).
-     * Hash = SHA-256 of "reporter-passport-id-v1:" + normalized, first 8 bytes as an unsigned
-     * big-endian number, modulo 10^7, left-padded to 7 digits. Check digit = the standard Israeli
-     * ID check digit computed over "0" + those 7 digits. Result: 8 digits (7 hash + 1 check); the
-     * value sent in the 9-digit ID field is "0" + the 8 digits, so it always passes the city's
-     * check-digit validation. It is a hash, not a real ID, and is disclosed as such.
+     * Scheme (v2): normalize = Unicode NFKC, keep letters and digits only, upper-case (Locale.ROOT).
+     * Hash = SHA-256 of "reporter-passport-id-v2:" + normalized, first 8 bytes as an unsigned
+     * big-endian number, modulo 10^8, left-padded to 8 digits. Check digit = the standard Israeli
+     * ID check digit over those 8 digits. Result: a 9-digit value (8 hash + 1 check) that always
+     * passes the city's check-digit validation. It is a hash, not a real ID, and is disclosed as such.
      */
-    private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v1:"
+    private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v2:"
     fun normalizePassport(number: String): String =
         java.text.Normalizer.normalize(number, java.text.Normalizer.Form.NFKC)
             .filter { Character.isLetterOrDigit(it) }
@@ -30,21 +29,21 @@ object PassportSubmission {
         }
         return (10 - total % 10) % 10
     }
-    /** Exactly 8 digits: 7 hash digits followed by the check digit. */
-    fun derivedEightDigits(passportNumber: String): String {
+    /** The 9-digit derived ID: 8 hash digits followed by the Israeli check digit. */
+    fun derivedId(passportNumber: String): String {
         val normalized = normalizePassport(passportNumber)
         require(normalized.isNotEmpty())
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest((ID_DERIVATION_DOMAIN + normalized).toByteArray(Charsets.UTF_8))
         var value = 0L
         for (i in 0 until 8) value = (value shl 8) or (digest[i].toLong() and 0xff)
-        val core = java.lang.Long.remainderUnsigned(value, 10_000_000L).toString().padStart(7, '0')
-        return core + israeliCheckDigit("0$core")
+        val core = java.lang.Long.remainderUnsigned(value, 100_000_000L).toString().padStart(8, '0')
+        return core + israeliCheckDigit(core)
     }
     /** The 9-digit value sent in the city ID field for a passport holder. */
     fun idForPayload(settings: ReporterSettings): String {
         require(validPassport(settings.passportNumber))
-        return "0" + derivedEightDigits(settings.passportNumber)
+        return derivedId(settings.passportNumber)
     }
     // User-chosen: user states the 057 prefix is unassigned; unverified by us.
     // TODO remove with native international support.
