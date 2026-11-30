@@ -8,15 +8,14 @@ object PassportSubmission {
     /**
      * Deterministic stand-in for the city ID field, derived from the whole passport number.
      *
-     * Scheme (v3): normalize = Unicode NFKC, keep letters and digits only, upper-case (Locale.ROOT).
-     * Hash = SHA-256 of "reporter-passport-id-v3:" + normalized, first 8 bytes as an unsigned
-     * big-endian number, modulo 8*10^7. The quotient by 10^7 (0..7) picks the first digit from
-     * "01456789" (2 and 3 are skipped because most real Israeli IDs start with them); the remainder is
-     * the other 7 digits, left-padded. Check digit = the standard Israeli
-     * ID check digit over the 8 digits. Result: a 9-digit value (8 hash + 1 check) that always
+     * Scheme (v4): normalize = Unicode NFKC, keep letters and digits only, upper-case (Locale.ROOT).
+     * Hash = SHA-256 of "reporter-passport-id-v4:" + normalized, first 8 bytes as an unsigned
+     * big-endian number, modulo 5*10^7. The quotient by 10^7 (0..4) plus 5 is the first digit (always
+     * 5 to 9, no rejection loop; most real Israeli IDs start with 2 or 3); the remainder is the other
+     * 7 digits, left-padded. Check digit = the standard Israeli ID check digit over the 8 digits. Result: a 9-digit value (8 hash + 1 check) that always
      * passes the city's check-digit validation. It is a hash, not a real ID, and is disclosed as such.
      */
-    private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v3:"
+    private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v4:"
     fun normalizePassport(number: String): String =
         java.text.Normalizer.normalize(number, java.text.Normalizer.Form.NFKC)
             .filter { Character.isLetterOrDigit(it) }
@@ -39,8 +38,8 @@ object PassportSubmission {
             .digest((ID_DERIVATION_DOMAIN + normalized).toByteArray(Charsets.UTF_8))
         var value = 0L
         for (i in 0 until 8) value = (value shl 8) or (digest[i].toLong() and 0xff)
-        val v = java.lang.Long.remainderUnsigned(value, 80_000_000L)
-        val core = "01456789"[(v / 10_000_000L).toInt()] + (v % 10_000_000L).toString().padStart(7, '0')
+        val v = java.lang.Long.remainderUnsigned(value, 50_000_000L)
+        val core = (5 + v / 10_000_000L).toString() + (v % 10_000_000L).toString().padStart(7, '0')
         return core + israeliCheckDigit(core)
     }
     /** The 9-digit value sent in the city ID field for a passport holder. */
