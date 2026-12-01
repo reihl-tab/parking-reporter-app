@@ -15,7 +15,7 @@ object PassportSubmission {
      * no rejection loop); the remainder (zero-filled to 7 places) is the other 7 digits. Check digit = the
      * standard Israeli ID check digit over the 8 digits. Result: a 9-digit value that passes the city's
      * check-digit validation. It is a hash, not a real ID, and is disclosed as such. The leading digit is
-     * not a claim about any reserved or unassigned range. Shared vectors: docs/passport-normalization-vectors.tsv.
+     * not a claim about any reserved or unassigned range. Shared vectors: app/src/test/resources/passport/normalization-vectors.json.
      */
     private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v5:"
     fun normalizePassport(number: String): String = buildString {

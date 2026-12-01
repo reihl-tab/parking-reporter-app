@@ -5,7 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class PassportDerivedIdTest {
     private fun israeliValid(id: String): Boolean {
@@ -27,9 +26,13 @@ class PassportDerivedIdTest {
     }
 
     private fun sharedVectors(): List<List<String>> {
-        val file = listOf("docs/passport-normalization-vectors.tsv", "../docs/passport-normalization-vectors.tsv")
-            .map(::File).first { it.exists() }
-        return file.readLines(Charsets.UTF_8).filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.split("\t") }
+        val text = javaClass.classLoader!!.getResourceAsStream("passport/normalization-vectors.json")!!
+            .readBytes().toString(Charsets.UTF_8)
+        val array = org.json.JSONObject(text).getJSONArray("vectors")
+        return (0 until array.length()).map { i ->
+            val o = array.getJSONObject(i)
+            listOf(o.getString("input"), o.getString("normalized"), o.getString("derived"))
+        }
     }
 
     @Test fun sharedAsciiOnlyVectorsMatchKotlin() {
