@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class PassportDerivedIdTest {
     private fun israeliValid(id: String): Boolean {
@@ -18,17 +19,41 @@ class PassportDerivedIdTest {
     }
 
     @Test fun knownVectorsMatchTheDocumentedScheme() {
-        // Vectors computed independently with Python hashlib (SHA-256, first 8 bytes mod 10^7).
-        assertEquals("510753056", PassportSubmission.derivedId("SYNTHETIC-PASSPORT"))
-        assertEquals("607021300", PassportSubmission.derivedId("AB1234567"))
-        assertEquals("972659338", PassportSubmission.derivedId("12345678"))
-        assertEquals("937917854", PassportSubmission.derivedId("ABC"))
+        // Vectors computed independently with Python hashlib (SHA-256 of the v5 domain + normalized text, first 8 bytes mod 5*10^7).
+        assertEquals("722019239", PassportSubmission.derivedId("SYNTHETIC-PASSPORT"))
+        assertEquals("879757409", PassportSubmission.derivedId("AB1234567"))
+        assertEquals("504963125", PassportSubmission.derivedId("12345678"))
+        assertEquals("667384440", PassportSubmission.derivedId("ABC"))
+    }
+
+    private fun sharedVectors(): List<List<String>> {
+        val file = listOf("docs/passport-normalization-vectors.tsv", "../docs/passport-normalization-vectors.tsv")
+            .map(::File).first { it.exists() }
+        return file.readLines(Charsets.UTF_8).filter { it.isNotEmpty() && !it.startsWith("#") }.map { it.split("\t") }
+    }
+
+    @Test fun sharedAsciiOnlyVectorsMatchKotlin() {
+        val rows = sharedVectors()
+        assertTrue(rows.size >= 10)
+        assertTrue(rows.any { row -> row[0].any { it.code > 127 } })
+        for (row in rows) {
+            assertEquals(3, row.size)
+            assertEquals(row[1], PassportSubmission.normalizePassport(row[0]))
+            assertEquals(row[2], PassportSubmission.derivedId(row[0]))
+        }
+    }
+
+    @Test fun normalizationKeepsOnlyAsciiLettersAndDigits() {
+        assertEquals("AB12345", PassportSubmission.normalizePassport("ab-123 45"))
+        assertEquals("", PassportSubmission.normalizePassport("\u05d3\u05e8\u05db\u05d5\u05df"))
+        assertEquals("1X2", PassportSubmission.normalizePassport("\u01c51x2"))
+        assertEquals("K77", PassportSubmission.normalizePassport("K\u212a77"))
     }
 
     @Test fun deterministicAndNormalizedSoFormattingDoesNotChangeTheValue() {
         val a = PassportSubmission.derivedId("SYNTHETIC-PASSPORT")
         repeat(5) { assertEquals(a, PassportSubmission.derivedId("SYNTHETIC-PASSPORT")) }
-        for (variant in listOf("synthetic passport", " Synthetic-Passport ", "SYNTHETIC PASSPORT", "ＳＹＮＴＨＥＴＩＣ-ＰＡＳＳＰＯＲＴ")) {
+        for (variant in listOf("synthetic passport", " Synthetic-Passport ", "SYNTHETIC PASSPORT",)) {
             assertEquals(a, PassportSubmission.derivedId(variant))
         }
     }
@@ -58,8 +83,8 @@ class PassportDerivedIdTest {
 
     @Test fun payloadUsesTheDerivedIdNotThePlaceholder() {
         val s = ReporterSettings(firstName = "Test", lastName = "User", phone = "0501234567", idNumber = "", email = "t@example.com", passportMode = true, passportNumber = "SYNTHETIC-PASSPORT")
-        assertEquals("510753056", PassportSubmission.idForPayload(s))
-        assertTrue(PassportSubmission.disclosure(s).contains("(510753056)"))
+        assertEquals("722019239", PassportSubmission.idForPayload(s))
+        assertTrue(!PassportSubmission.disclosure(s).contains("722019239"))
         assertTrue(!PassportSubmission.disclosure(s).contains("123456782"))
         assertTrue(!PassportSubmission.disclosure(s).contains("SYNTHETIC-PASSPORT"))
     }
@@ -69,15 +94,15 @@ class PassportDerivedIdTest {
         assertTrue(runCatching { PassportSubmission.derivedId("- -") }.isFailure)
     }
 
-    @Test fun nonLatinSharpSAndDottedIAreFoldedConsistently() {
-        assertEquals(PassportSubmission.derivedId("STRASSE1"), PassportSubmission.derivedId("Straße1"))
-        assertEquals("960997880", PassportSubmission.derivedId("Straße1"))
-        assertEquals("800996738", PassportSubmission.derivedId("İSTANBUL1"))
-        assertEquals("551703630", PassportSubmission.derivedId("דרכון12"))
+    @Test fun passportWithoutThreeAsciiCharactersIsRejected() {
+        assertTrue(!PassportSubmission.validPassport("\u05d3\u05e8\u05db\u05d5\u05df"))
+        assertTrue(!PassportSubmission.validPassport("A-B"))
+        assertTrue(PassportSubmission.validPassport("ABC"))
     }
 
     @Test fun disclosureSaysTheNumberCanCoincideWithARealId() {
         val s = ReporterSettings(firstName = "Test", lastName = "User", phone = "0501234567", idNumber = "", email = "t@example.com", passportMode = true, passportNumber = "SYNTHETIC-PASSPORT")
         assertTrue(PassportSubmission.disclosure(s).contains("ייתכן שהמספר חופף במקרה למספר תעודת זהות אמיתי"))
+        assertTrue(PassportSubmission.disclosure(s).contains("אין למזג או להחליף"))
     }
 }

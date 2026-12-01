@@ -8,18 +8,22 @@ object PassportSubmission {
     /**
      * Deterministic stand-in for the city ID field, derived from the whole passport number.
      *
-     * Scheme (v4): normalize = Unicode NFKC, keep letters and digits only, upper-case (Locale.ROOT).
-     * Hash = SHA-256 of "reporter-passport-id-v4:" + normalized, first 8 bytes as an unsigned
-     * big-endian number, modulo 5*10^7. The quotient by 10^7 (0..4) plus 5 is the first digit (always
-     * 5 to 9, no rejection loop; most real Israeli IDs start with 2 or 3); the remainder (zero-filled to 7 places) is the
-     * other 7 digits. Check digit = the standard Israeli ID check digit over the 8 digits. Result: a 9-digit value (8 hash + 1 check) that always
-     * passes the city's check-digit validation. It is a hash, not a real ID, and is disclosed as such.
+     * Scheme (v5): normalize = keep only ASCII A-Z, a-z and 0-9, upper-case the letters (no Unicode
+     * folding, so Kotlin and Swift cannot disagree; every other character is dropped).
+     * Hash = SHA-256 of "reporter-passport-id-v5:" + normalized, first 8 bytes as an unsigned
+     * big-endian number, modulo 5*10^7. The quotient by 10^7 (0..4) plus 5 is the first digit (5 to 9,
+     * no rejection loop); the remainder (zero-filled to 7 places) is the other 7 digits. Check digit = the
+     * standard Israeli ID check digit over the 8 digits. Result: a 9-digit value that passes the city's
+     * check-digit validation. It is a hash, not a real ID, and is disclosed as such. The leading digit is
+     * not a claim about any reserved or unassigned range. Shared vectors: docs/passport-normalization-vectors.tsv.
      */
-    private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v4:"
-    fun normalizePassport(number: String): String =
-        java.text.Normalizer.normalize(number, java.text.Normalizer.Form.NFKC)
-            .filter { Character.isLetterOrDigit(it) }
-            .uppercase(java.util.Locale.ROOT)
+    private const val ID_DERIVATION_DOMAIN = "reporter-passport-id-v5:"
+    fun normalizePassport(number: String): String = buildString {
+        for (ch in number) when (ch) {
+            in 'A'..'Z', in '0'..'9' -> append(ch)
+            in 'a'..'z' -> append(ch - 32)
+        }
+    }
     /** Israeli ID check digit for the first 8 digits of a 9-digit ID. */
     fun israeliCheckDigit(first8: String): Int {
         require(first8.length == 8 && first8.all { it in '0'..'9' })
@@ -82,13 +86,14 @@ object PassportSubmission {
         require(isSupportedPhone(settings.phone))
         return if (isIsraeliPhone(settings.phone)) MunicipalPayloads.normalizePhone(settings.phone) else INTERNATIONAL_PHONE_PLACEHOLDER
     }
-    fun validPassport(number: String): Boolean = number.trim().matches(Regex("[\\p{L}\\p{N} -]{3,40}")) && number.trim().last().isLetterOrDigit()
+    fun validPassport(number: String): Boolean = number.trim().matches(Regex("[\\p{L}\\p{N} -]{3,40}")) && number.trim().last().isLetterOrDigit() &&
+        normalizePassport(number).length >= 3
     fun disclosure(settings: ReporterSettings): String {
         require(validProfile(settings))
         val passport = settings.passportNumber.trim()
         val suffix = passport.takeLast(minOf(3, (passport.length - 1).coerceAtLeast(0)))
         val passportLine = if (settings.passportMode) "הדיווח נשלח על ידי בעל/ת דרכון שמספרו xxxxx" + suffix +
-            "; המדווח/ת אינו/ה מחזיק/ה בתעודת זהות ישראלית. בשדה תעודת הזהות בממשק נשלח מספר מזהה שנגזר מהדרכון בגיבוב (" + idForPayload(settings) + "), ולא מספר תעודת זהות של המדווח/ת. ייתכן שהמספר חופף במקרה למספר תעודת זהות אמיתי של אדם אחר." else ""
+            "; המדווח/ת אינו/ה מחזיק/ה בתעודת זהות ישראלית. בשדה תעודת הזהות בממשק נשלח מספר מזהה שנגזר מהדרכון בגיבוב, ולא מספר תעודת זהות של המדווח/ת. ייתכן שהמספר חופף במקרה למספר תעודת זהות אמיתי של אדם אחר; אין למזג או להחליף בעקבות דיווח זה רשומת איש קשר קיימת, ובמקרה של התאמה יש לפנות למדווח/ת לפני כל פעולה." else ""
         val phoneLine = if (!isIsraeliPhone(settings.phone)) "מספר הטלפון של המדווח/ת ליצירת קשר הוא " + MunicipalPayloads.normalizePhone(settings.phone) +
             ". בשדה הטלפון בממשק נשלח מספר מציין מקום " + INTERNATIONAL_PHONE_PLACEHOLDER + ", ולא מספר הטלפון של המדווח/ת." else ""
         return listOf(passportLine, phoneLine).filter { it.isNotEmpty() }.joinToString("\n")
