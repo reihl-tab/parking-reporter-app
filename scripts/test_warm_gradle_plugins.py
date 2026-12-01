@@ -42,7 +42,7 @@ class PluginWarmTest(unittest.TestCase):
         probe = Mock()
         self.assertEqual(1, target.warm(run, Mock(), probe))
         probe.assert_called_once_with(VERSION)
-        self.assertEqual(3, run.call_count)
+        self.assertEqual(5, run.call_count)
 
     def test_probe_is_bounded_head_only_and_does_not_read_content(self):
         opener = MagicMock()
@@ -116,15 +116,15 @@ class PluginWarmTest(unittest.TestCase):
         run = Mock(return_value=self.result(1, RESOLUTION))
         pause = Mock()
         self.assertEqual(target.warm(run, pause, Mock()), 1)
-        self.assertEqual(run.call_count, 3)
+        self.assertEqual(run.call_count, 5)
         commands = [c.args[0] for c in run.call_args_list]
         self.assertNotIn('--refresh-dependencies', commands[0])
         self.assertTrue(all('--refresh-dependencies' in c for c in commands[1:]))
         self.assertTrue(all(c[-1] == 'help' for c in commands))
-        self.assertEqual([c.args[0] for c in pause.call_args_list], [10, 30])
+        self.assertEqual([c.args[0] for c in pause.call_args_list], [10, 30, 60, 120])
         self.assertNotIn('--info', commands[0])
-        self.assertNotIn('--info', commands[1])
-        self.assertIn('--info', commands[2])
+        self.assertTrue(all('--info' not in c for c in commands[1:4]))
+        self.assertIn('--info', commands[4])
 
     def test_resolution_then_success(self):
         run = Mock(side_effect=[self.result(1, RESOLUTION), self.result(0, 'ok')])
