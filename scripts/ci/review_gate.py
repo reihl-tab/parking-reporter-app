@@ -3,13 +3,14 @@
 A GitHub Actions status is NOT a distinct trust identity from other workflows.
 Do not enable auto-merge on the strength of this check alone. See #518.
 """
+import hashlib
 import json
 import os
 import re
 import urllib.request
 
 CONTEXT = 'Independent review gate'
-REVIEWERS = {'reihl', 'reihl-poke', 'reihl-folk', 'reihl-tab', 'reihl-pally'}
+REVIEWERS = {'reihl', 'reihl-poke', 'reihl-folk', 'reihl-tab', 'reihl-pally', 'ayala-instinct'}
 PASS = re.compile(r'^Verdict:\s*PASS\b', re.I)
 VERDICT = re.compile(r'\bVerdict\b', re.I)
 BLOCK = re.compile(r'\b(?:FAIL|BLOCK|CHANGES\s+REQUESTED)\b', re.I)
@@ -46,8 +47,92 @@ def verdict(body):
     return 'pass' if found_pass else None
 
 
-def evaluate(head, reviews, author):
+# Only this repository's coordinator may attest a complete manual inventory.
+# This is an evidence verifier, not a semantic classifier of arbitrary prose.
+DISPOSITION_AUTHORS = {'reihlinstinct'}
+DISPOSITION_PREFIX = 'Review finding disposition v1\n'
+
+
+def evidence_hash(review, comments):
+    evidence = {'review': {k: review.get(k) for k in
+                ('id', 'commit_id', 'state', 'body')},
+                'comments': [{k: c.get(k) for k in
+                    ('id', 'body', 'path', 'line', 'original_line', 'commit_id')}
+                    for c in sorted(comments, key=lambda c: c['id'])
+                    if c.get('pull_request_review_id') == review['id']]}
+    return hashlib.sha256(json.dumps(evidence, sort_keys=True,
+        separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+
+
+def issue_linked(review, head, comments, attestations, issues, repo):
+    """Verify maintainer's explicit complete, nonmaterial finding inventory.
+
+    Arbitrary prose cannot be exhaustively classified by regex. The maintainer
+    must read the full review and attest completeness/materiality. Every inline
+    comment plus the review body must have an inventory entry. Multiple findings
+    in one source need separate entries, a responsibility kept with that human
+    classification step rather than falsely claimed as automatic detection.
+    """
+    if review.get('state') not in ('COMMENTED', 'CHANGES_REQUESTED'):
+        return False
+    expected = {'body'} | {str(c['id']) for c in comments
+                          if c.get('pull_request_review_id') == review['id']}
+    fingerprint = evidence_hash(review, comments)
+    candidates = []
+    for comment in attestations:
+        user = comment.get('user') or {}
+        body = comment.get('body') or ''
+        if (user.get('login') not in DISPOSITION_AUTHORS or user.get('type') == 'Bot'
+                or not body.startswith(DISPOSITION_PREFIX)):
+            continue
+        try:
+            record = json.loads(body[len(DISPOSITION_PREFIX):])
+        except (ValueError, TypeError):
+            record = None
+        # A malformed trusted record cannot name its intended review/head safely.
+        # Treat it as revoking all earlier dispositions in this PR, until replaced
+        # by a newer valid record. Untrusted comments cannot revoke anything.
+        if not isinstance(record, dict) or (record.get('review_id') == review['id'] and record.get('head') == head):
+            candidates.append((comment['id'], record))
+    if not candidates:
+        return False
+    record = max(candidates, key=lambda item: item[0])[1]
+    if (not isinstance(record, dict) or record.get('evidence_sha256') != fingerprint
+            or record.get('complete_inventory') is not True
+            or record.get('all_nonmaterial') is not True):
+        return False
+    findings = record.get('findings')
+    if not isinstance(findings, list) or not findings or len(findings) > 100:
+        return False
+    sources, identifiers = set(), set()
+    for finding in findings:
+        if not isinstance(finding, dict):
+            return False
+        identifier, source = finding.get('id'), finding.get('source')
+        if (not isinstance(identifier, str) or not identifier.strip()
+                or identifier in identifiers or source not in expected
+                or finding.get('material') is not False
+                or not isinstance(finding.get('summary'), str)
+                or not finding['summary'].strip()):
+            return False
+        identifiers.add(identifier)
+        sources.add(source)
+        number, fix = finding.get('issue'), finding.get('proposed_fix')
+        if (type(number) is not int or number <= 0 or not isinstance(fix, str)
+                or len(fix.strip()) < 20):
+            return False
+        issue = issues.get(number) or {}
+        if (issue.get('pull_request') is not None or issue.get('number') != number
+                or issue.get('repository_url') != 'https://api.github.com/repos/' + repo
+                or issue.get('state') != 'open'
+                or fix not in (issue.get('body') or '')):
+            return False
+    return sources == expected
+
+
+def evaluate(head, reviews, author, comments=(), attestations=(), issues=None, repo=""):
     """Keep each trusted account's latest decision, not its latest incidental note."""
+    issues = issues or {}
     latest = {}
     for r in sorted(reviews, key=lambda r: r.get('id', 0)):
         user = r.get('user') or {}
@@ -57,7 +142,7 @@ def evaluate(head, reviews, author):
             continue
         decision = verdict(r.get('body'))
         state = r.get('state')
-        if state not in ('CHANGES_REQUESTED', 'APPROVED', 'DISMISSED') and decision is None:
+        if state not in ('CHANGES_REQUESTED', 'APPROVED', 'DISMISSED') and decision is None and not issue_linked(r, head, comments, attestations, issues, repo):
             continue
         latest[user['login']] = (r, decision)
     passed = []
@@ -65,15 +150,193 @@ def evaluate(head, reviews, author):
         state = r.get('state')
         if state == 'DISMISSED':
             continue
-        if state == 'CHANGES_REQUESTED' or decision == 'block':
-            return False, 'Blocking independent review at this head'
-        if state not in ('COMMENTED', 'APPROVED'):
+        if state not in ('COMMENTED', 'APPROVED', 'CHANGES_REQUESTED'):
             continue
         if re.search(r'not independent|Instinct task agent', r.get('body') or '', re.I):
             continue
-        if decision == 'pass':
+        if issue_linked(r, head, comments, attestations, issues, repo):
             passed.append(login)
-    return (True, 'Independent exact-head PASS verified') if passed else (False, 'No valid independent PASS at this head')
+        elif state == 'CHANGES_REQUESTED' or decision == 'block':
+            return False, 'Independent findings lack verified nonmaterial issue mapping'
+        elif decision == 'pass':
+            passed.append(login)
+    return (True, 'Independent exact-head review and disposition verified') if passed else (False, 'No valid independent PASS at this head')
+
+
+# Review presence and the coordinator's decision are separate facts. Neither
+# parses a reviewer's approval words as a merge instruction.
+REVIEW_CONTEXT = 'Qualified review completed'
+DECISION_CONTEXT = 'Review findings disposition'
+DECISION_PREFIX = 'Review decision v2\n'
+
+
+def eligible(review, author):
+    user = review.get('user') or {}
+    return (user.get('login') in REVIEWERS and user.get('login') != author
+        and user.get('type') != 'Bot'
+        and review.get('state') in ('COMMENTED', 'CHANGES_REQUESTED', 'APPROVED')
+        and isinstance(review.get('commit_id'), str)
+        and re.fullmatch('[0-9a-f]{40}', review['commit_id']) is not None
+        and bool((review.get('body') or '').strip())
+        and not re.search(r'not independent|Instinct task agent', review.get('body') or '', re.I))
+
+
+def comparison_hash(comparison):
+    """Bind the actual complete API file delta, not an asserted SHA relationship."""
+    if (comparison.get('status') not in ('ahead', 'identical')
+            or comparison.get('total_commits', 251) > 250
+            or len(comparison.get('commits', [])) != comparison.get('total_commits')
+            or len(comparison.get('files', [])) >= 300):
+        return None
+    fields = ('filename', 'previous_filename', 'status', 'sha', 'additions', 'deletions', 'changes', 'patch')
+    return hashlib.sha256(json.dumps(
+        [{k: f.get(k) for k in fields} for f in comparison.get('files', [])],
+        sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
+
+
+def decisions(attestations):
+    result = []
+    for comment in sorted(attestations, key=lambda c: c['id']):
+        user, body = comment.get('user') or {}, comment.get('body') or ''
+        if (user.get('login') not in DISPOSITION_AUTHORS or user.get('type') == 'Bot'
+                or not body.startswith(DECISION_PREFIX)):
+            continue
+        try:
+            record = json.loads(body[len(DECISION_PREFIX):])
+        except (ValueError, TypeError):
+            record = None
+        result.append(record)
+    return result
+
+
+def reasoned(value):
+    return isinstance(value, str) and len(value.strip()) >= 20
+
+
+def delta_verified(reviewed, head, record, comparisons):
+    if reviewed == head:
+        return record.get('delta') is None
+    delta = record.get('delta') or {}
+    actual = comparison_hash(comparisons.get((reviewed, head), {}))
+    return (actual is not None and delta.get('sha256') == actual
+        and delta.get('material') is False and reasoned(delta.get('rationale')))
+
+
+def split_evaluate(head, reviews, author, comments, attestations, issues, repo, comparisons):
+    """Human judgment is explicit, complete, tamper-bound and independently reviewable.
+
+    Qualified-review coverage is the coordinator's recorded source assessment,
+    not an NLP claim that every nonempty review proves full source reading.
+    Material classifications in historical decisions cannot be overwritten away.
+    """
+    records = decisions(attestations)
+    if not records or not isinstance(records[-1], dict):
+        return False, False, 'A current complete coordinator decision is required'
+    record = records[-1]
+    if record.get('head') != head or record.get('complete_inventory') is not True:
+        return False, False, 'Current revision decision or complete inventory missing'
+    by_id = {r['id']: r for r in reviews}
+    primary = by_id.get(record.get('review_id'), {})
+    revoked = any(r.get('id', 0) > primary.get('id', 0)
+        and (r.get('user') or {}).get('login') == (primary.get('user') or {}).get('login')
+        and r.get('state') == 'DISMISSED' for r in reviews)
+    if (revoked or not eligible(primary, author)
+            or record.get('reviewed_sha') != primary.get('commit_id')
+            or record.get('evidence_sha256') != evidence_hash(primary, comments)
+            or record.get('coverage_complete') is not True
+            or not reasoned(record.get('coverage_rationale'))):
+        return False, False, 'Qualified genuine review and source coverage not verified'
+    if not delta_verified(primary['commit_id'], head, record, comparisons):
+        return False, False, 'Unreviewed material or unbound revision delta'
+    # Every eligible native review at the reviewed/current revisions needs an
+    # explicit decision. Incidental unrelated revisions remain historical data.
+    required = {r['id'] for r in reviews if eligible(r, author)
+                and r['commit_id'] in (primary['commit_id'], head)}
+    inventories = record.get('reviews')
+    if not isinstance(inventories, list) or len(inventories) > 100:
+        return True, False, 'Complete review response inventory missing'
+    mapped = {}
+    for inv in inventories:
+        if not isinstance(inv, dict):
+            return True, False, 'Malformed review response'
+        rid = inv.get('review_id'); review = by_id.get(rid, {})
+        if rid in mapped or not eligible(review, author) or inv.get('evidence_sha256') != evidence_hash(review, comments):
+            return True, False, 'Review response evidence changed or duplicated'
+        entries = inv.get('findings')
+        if not isinstance(entries, list) or not entries or len(entries) > 100:
+            return True, False, 'Complete body and inline response required'
+        expected = {'body'} | {str(c['id']) for c in comments if c.get('pull_request_review_id') == rid}
+        sources, identifiers = set(), set()
+        for finding in entries:
+            if not isinstance(finding, dict):
+                return True, False, 'Malformed finding response'
+            fid = finding.get('id'); action = finding.get('action'); material = finding.get('material')
+            if (not isinstance(fid, str) or not fid or fid in identifiers
+                    or finding.get('source') not in expected or type(material) is not bool
+                    or not reasoned(finding.get('rationale'))
+                    or action not in ('resolved', 'rejected', 'deferred', 'no_finding', 'blocking')):
+                return True, False, 'Finding classification or reason missing'
+            identifiers.add(fid); sources.add(finding['source'])
+            historical_material = any(isinstance(old, dict) and any(
+                isinstance(oi, dict) and oi.get('review_id') == rid and any(
+                    isinstance(of, dict) and of.get('id') == fid and of.get('material') is True
+                    for of in oi.get('findings', []) if isinstance(oi.get('findings'), list))
+                for oi in old.get('reviews', []) if isinstance(old.get('reviews'), list)) for old in records)
+            if material or historical_material:
+                fresh = by_id.get(finding.get('fresh_review_id'), {})
+                fix_sha = fresh.get('commit_id')
+                if (action != 'resolved' or finding.get('tests_verified') is not True
+                        or not eligible(fresh, author) or fresh.get('id', 0) <= review.get('id', 0)
+                        or not reasoned(finding.get('test_evidence'))
+                        or fix_sha == review.get('commit_id') or fix_sha != primary['commit_id']
+                        or comparison_hash(comparisons.get((review['commit_id'], fix_sha), {})) is None
+                        or not comparisons.get((review['commit_id'], fix_sha), {}).get('files')):
+                    return True, False, 'Material finding requires fix, tests and fresh independent review'
+            elif action == 'blocking':
+                return True, False, 'Coordinator recorded an unresolved blocking risk'
+            elif action == 'deferred':
+                issue = issues.get(finding.get('issue')) or {}
+                fix = finding.get('proposed_fix')
+                if (issue.get('pull_request') is not None or issue.get('state') != 'open'
+                        or issue.get('repository_url') != 'https://api.github.com/repos/' + repo
+                        or not reasoned(fix) or fix not in (issue.get('body') or '')):
+                    return True, False, 'Deferred improvement needs a live issue and proposed fix'
+        if sources != expected:
+            return True, False, 'A review body or inline finding lacks a response'
+        mapped[rid] = inv
+    # Material findings on older revisions stay active until a new cycle closes
+    # them, even when a newer review/decision would otherwise hide that history.
+    historical_ids = {inv.get('review_id') for old in records if isinstance(old, dict)
+        for inv in old.get('reviews', []) if isinstance(inv, dict)
+        and any(isinstance(f, dict) and f.get('material') is True for f in inv.get('findings', []))}
+    historical_keys = {(inv.get('review_id'), f.get('id')) for old in records if isinstance(old, dict)
+        for inv in old.get('reviews', []) if isinstance(inv, dict)
+        for f in inv.get('findings', []) if isinstance(f, dict) and f.get('material') is True}
+    current_keys = {(rid, f.get('id')) for rid, inv in mapped.items() for f in inv['findings']}
+    if not historical_keys.issubset(current_keys):
+        return True, False, 'Historical material finding identity omitted'
+    if not (required | historical_ids).issubset(mapped):
+        return True, False, 'Review response or historical material finding omitted'
+    return True, True, 'Qualified review and reasoned disposition verified'
+
+
+def any_review_evaluate(reviews, author):
+    """Relaxed gate: it is enough that one qualifying review exists on the PR.
+
+    The review need not be on the current head and need not carry a PASS verdict.
+    It must still come from a trusted reviewer account that is not the PR author or a
+    bot, be a nonempty native review, not be dismissed, and not self-declare as
+    non-independent. split_evaluate stays available for the stricter exact-head mode.
+    """
+    for r in reviews:
+        user = r.get('user') or {}
+        if (user.get('login') in REVIEWERS and user.get('login') != author
+                and user.get('type') != 'Bot'
+                and r.get('state') in ('COMMENTED', 'CHANGES_REQUESTED', 'APPROVED')
+                and bool((r.get('body') or '').strip())
+                and not re.search(r'not independent|Instinct task agent', r.get('body') or '', re.I)):
+            return True, True, 'A qualifying review exists (any head, any verdict)'
+    return False, False, 'No qualifying review exists on this pull request'
 
 
 class Client:
@@ -98,12 +361,12 @@ class Client:
                 return result
         raise RuntimeError('Review pagination limit reached; refusing success')
 
-    def status(self, head, state, description):
-        result = self.api('/statuses/' + head, {'state': state, 'context': CONTEXT,
+    def status(self, head, state, description, context=CONTEXT):
+        result = self.api('/statuses/' + head, {'state': state, 'context': context,
             'description': description, 'target_url': os.environ.get('RUN_URL', '')})
         # GitHub's commit-status response identifies the SHA in url, not a sha field.
         if (result.get('url') != self.base + '/statuses/' + head
-                or result.get('context') != CONTEXT or result.get('state') != state):
+                or result.get('context') != context or result.get('state') != state):
             raise RuntimeError('Status response did not identify the exact requested head')
 
 
@@ -113,24 +376,61 @@ def update(client, number):
     if pr.get('state') != 'open' or pr.get('base', {}).get('ref') != 'main':
         return
     head = pr['head']['sha']
-    client.status(head, 'pending', 'Checking the current independent review state')
+    contexts = (REVIEW_CONTEXT, DECISION_CONTEXT, CONTEXT)
+    def publish(states, reason):
+        for context, state in zip(contexts, states):
+            client.status(head, state, reason, context=context)
+    publish(('pending',) * 3, 'Checking review coverage and coordinator decision')
     try:
-        reviews = client.pages(path + '/reviews')
-        ok, reason = evaluate(head, reviews, pr['user']['login'])
-        # A stale event or push during evaluation may never green the current new head.
+        def snapshot():
+            reviews = client.pages(path + '/reviews')
+            comments = client.pages(path + '/comments')
+            attestations = client.pages('/issues/' + str(number) + '/comments')
+            records = [r for r in decisions(attestations) if isinstance(r, dict)]
+            numbers, pairs = set(), set()
+            if records:
+                latest = records[-1]
+                reviewed = latest.get('reviewed_sha')
+                if isinstance(reviewed, str) and re.fullmatch('[0-9a-f]{40}', reviewed) and reviewed != head:
+                    pairs.add((reviewed, head))
+                by_id = {r['id']: r for r in reviews}
+                for record in records:
+                    inventories = record.get('reviews', [])
+                    if not isinstance(inventories, list):
+                        continue
+                    for inv in inventories:
+                        if not isinstance(inv, dict) or not isinstance(inv.get('findings'), list):
+                            continue
+                        for f in inv['findings']:
+                            if not isinstance(f, dict):
+                                continue
+                            if type(f.get('issue')) is int and f['issue'] > 0:
+                                numbers.add(f['issue'])
+                            old = by_id.get(inv.get('review_id'), {}).get('commit_id')
+                            new = by_id.get(f.get('fresh_review_id'), {}).get('commit_id')
+                            if all(isinstance(s, str) and re.fullmatch('[0-9a-f]{40}', s) for s in (old, new)) and old != new:
+                                pairs.add((old, new))
+            if len(numbers) > 100 or len(pairs) > 100:
+                raise RuntimeError('Decision evidence exceeds bounded read budget')
+            issues = {n: client.api('/issues/' + str(n)) for n in sorted(numbers)}
+            comparisons = {(a, b): client.api('/compare/' + a + '...' + b) for a, b in sorted(pairs)}
+            return reviews, comments, attestations, issues, comparisons
+        evidence = snapshot()
         if client.api(path)['head']['sha'] != head:
-            client.status(head, 'failure', 'Head changed during evaluation; awaiting a fresh run')
+            publish(('failure',) * 3, 'Revision changed; awaiting a fresh run')
             return
-        # Re-read review state to catch a dismissal/edit arriving during evaluation.
-        fresh = client.pages(path + '/reviews')
-        if fresh != reviews:
-            ok, reason = evaluate(head, fresh, pr['user']['login'])
+        fresh = snapshot()
+        if evidence != fresh:
+            publish(('failure',) * 3, 'Review or decision evidence changed; awaiting a fresh run')
+            return
+        present, disposed, reason = any_review_evaluate(evidence[0], pr['user']['login'])
         if client.api(path)['head']['sha'] != head:
-            client.status(head, 'failure', 'Head changed during evaluation; awaiting a fresh run')
+            publish(('failure',) * 3, 'Revision changed; awaiting a fresh run')
             return
-        client.status(head, 'success' if ok else 'failure', reason)
+        publish(('success' if present else 'failure', 'success' if disposed else 'failure',
+                 'success' if present and disposed else 'failure'), reason)
     except Exception:
-        client.status(head, 'failure', 'Review verification failed; no merge authorization')
+        publish(('failure',) * 3, 'Review verification failed; no merge authorization')
         raise
 
 

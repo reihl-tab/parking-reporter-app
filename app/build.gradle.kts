@@ -32,8 +32,8 @@ android {
         minSdk = 26
         targetSdk = 37
         if (providers.gradleProperty("previewArm64").isPresent) { ndk { abiFilters += "arm64-v8a" } }
-        versionCode = 204
-        versionName = "0.57.0"
+        versionCode = 208
+        versionName = "0.59.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
@@ -83,6 +83,14 @@ android {
     }
 }
 
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    // The real-client integration tests must rerun when the shared Python
+    // server changes, even if Kotlin sources did not change.
+    val sharedMunicipalServer = rootProject.file("tools/mock_municipal/server.py")
+    inputs.file(sharedMunicipalServer)
+    systemProperty("municipal.mock.server", sharedMunicipalServer.absolutePath)
+}
+
 tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(prepareRegionalMainAssets, prepareAddressTestAsset)
 }
@@ -115,7 +123,7 @@ ksp {
     arg("appfunctions:generateV1Xml", "true")
 }
 dependencies {
-    implementation("androidx.appfunctions:appfunctions:1.0.0-rc01")
+    implementation("androidx.appfunctions:appfunctions:1.0.0")
     ksp("androidx.appfunctions:appfunctions-compiler:1.0.0-rc01")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.ai.edge.litert:litert:2.3.2")
@@ -130,9 +138,9 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
-    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
-    implementation("androidx.camera:camera-view:1.4.2")
+    implementation("androidx.camera:camera-view:1.7.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.material3:material3")
