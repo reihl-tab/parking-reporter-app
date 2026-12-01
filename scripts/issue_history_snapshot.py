@@ -21,7 +21,7 @@ def contains(value, wanted):
     return False
 
 
-def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, key_id, seed, photo_oids):
+def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, key_id, seed, photo_oids, allow_unclaimed=False):
     need(len(snapshots)==2 and all(isinstance(s,Snapshot) for s in snapshots), 'both immutable snapshots required')
     need('ledger.json' in snapshots[1].entries, 'legacy ledger missing')
     wanted={original_sha,outgoing_sha};rows=[];total=0;claim_results=[];relevant=[];authenticated=[]
@@ -71,7 +71,9 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                 expected=bind(record['manifest'],key_id=key_id,seed=seed,kind=binding.get('kind'),
                               stable_issue_id=binding.get('stableIssueId'))
                 need(all(binding.get(k)==v for k,v in expected.items()),'historical issue binding mismatch')
-                if any(x['sha256']==original_sha for x in record['manifest']['originals']):
+                same_original=any(x['sha256']==original_sha for x in record['manifest']['originals'])
+                need(not hit or same_original,'authenticated original claim missing: unmatched issue evidence alias')
+                if same_original:
                     authenticated.append(record)
                     claim_results.append(dict(sameIssueHeld=PurePosixPath(path).stem==current_identity))
                 # Different verified issue: evidence-only reuse. The immutable snapshot digest
@@ -138,7 +140,9 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                      'nested archive photo not authenticated')
             need(hashlib.sha256(snapshot.read(photo_path,25*1024*1024)).hexdigest() in originals|outgoing,
                  'archive photo not authenticated')
-    need(bool(claim_results),'authenticated original claim missing')
+    need(type(allow_unclaimed) is bool,'fresh issue mode refused')
+    need(bool(claim_results) or (allow_unclaimed and not relevant),
+         'authenticated original claim missing')
     digest=hashlib.sha256(json.dumps(dict(commits=[s.commit for s in snapshots],rows=rows),
         sort_keys=True,separators=(',',':')).encode()).hexdigest()
-    return dict(snapshot=digest,reused=True,sameIssueHeld=any(r['sameIssueHeld'] for r in claim_results))
+    return dict(snapshot=digest,reused=bool(claim_results),sameIssueHeld=any(r['sameIssueHeld'] for r in claim_results))

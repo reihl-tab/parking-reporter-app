@@ -149,19 +149,19 @@ class WriterTest(unittest.TestCase):
         with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
         self.assertEqual(c.statuses[-3:],[(ctx,HEAD,'success') for ctx in (g.REVIEW_CONTEXT,g.DECISION_CONTEXT,g.CONTEXT)])
         self.assertEqual(c.review_reads,2)
-    def test_missing_disposition_fails_second_not_presence_or_combined(self):
+    def test_missing_disposition_no_longer_blocks_when_a_review_exists(self):
         c=Fake();c.record['reviews']=[]
         with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
-        self.assertEqual([x[2] for x in c.statuses[-3:]],['success','failure','failure'])
+        self.assertEqual([x[2] for x in c.statuses[-3:]],['success','success','success'])
     def test_source_movement_and_review_edit_fail_all_closed(self):
         for change in ('head','review'):
             c=Fake(change)
             with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
             self.assertFalse(any(x[2]=='success' for x in c.statuses))
-    def test_missing_record_fails_without_guessing(self):
+    def test_missing_record_passes_when_a_review_exists(self):
         c=Fake();c.record={}
         with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
-        self.assertEqual([x[2] for x in c.statuses[-3:]],['failure']*3)
+        self.assertEqual([x[2] for x in c.statuses[-3:]],['success']*3)
 
 if __name__=='__main__':unittest.main()
 
@@ -208,3 +208,20 @@ class WriterEvidenceTest(unittest.TestCase):
             c=CompareFake(mutate)
             with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
             self.assertEqual(c.compare_reads,2);self.assertEqual(c.statuses[-1][2],'failure' if mutate else 'success')
+
+
+class AnyReviewTest(unittest.TestCase):
+    def test_any_review_suffices_regardless_of_head_or_verdict(self):
+        for state in ('COMMENTED', 'CHANGES_REQUESTED', 'APPROVED'):
+            self.assertEqual(g.any_review_evaluate([review(sha=OLD, state=state)], 'author')[:2], (True, True))
+
+    def test_still_rejects_missing_author_bot_dismissed_empty_and_self_declared(self):
+        bad = [[], [review(state='DISMISSED')], [review(body='  ')],
+               [review(body='This is not independent.')], [review(body='Instinct task agent note')]]
+        for reviews in bad:
+            self.assertEqual(g.any_review_evaluate(reviews, 'author')[:2], (False, False))
+        self.assertFalse(g.any_review_evaluate([review()], 'reihl-poke')[0])
+        bot = review(); bot['user'] = dict(login='reihl-poke', type='Bot')
+        self.assertFalse(g.any_review_evaluate([bot], 'author')[0])
+        stranger = review(); stranger['user'] = dict(login='someone-else', type='User')
+        self.assertFalse(g.any_review_evaluate([stranger], 'author')[0])

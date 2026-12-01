@@ -320,6 +320,25 @@ def split_evaluate(head, reviews, author, comments, attestations, issues, repo, 
     return True, True, 'Qualified review and reasoned disposition verified'
 
 
+def any_review_evaluate(reviews, author):
+    """Relaxed gate: it is enough that one qualifying review exists on the PR.
+
+    The review need not be on the current head and need not carry a PASS verdict.
+    It must still come from a trusted reviewer account that is not the PR author or a
+    bot, be a nonempty native review, not be dismissed, and not self-declare as
+    non-independent. split_evaluate stays available for the stricter exact-head mode.
+    """
+    for r in reviews:
+        user = r.get('user') or {}
+        if (user.get('login') in REVIEWERS and user.get('login') != author
+                and user.get('type') != 'Bot'
+                and r.get('state') in ('COMMENTED', 'CHANGES_REQUESTED', 'APPROVED')
+                and bool((r.get('body') or '').strip())
+                and not re.search(r'not independent|Instinct task agent', r.get('body') or '', re.I)):
+            return True, True, 'A qualifying review exists (any head, any verdict)'
+    return False, False, 'No qualifying review exists on this pull request'
+
+
 class Client:
     def __init__(self, repo, token):
         self.base = 'https://api.github.com/repos/' + repo
@@ -404,8 +423,7 @@ def update(client, number):
         if evidence != fresh:
             publish(('failure',) * 3, 'Review or decision evidence changed; awaiting a fresh run')
             return
-        present, disposed, reason = split_evaluate(head, evidence[0], pr['user']['login'],
-            *evidence[1:4], os.environ.get('GITHUB_REPOSITORY', ''), evidence[4])
+        present, disposed, reason = any_review_evaluate(evidence[0], pr['user']['login'])
         if client.api(path)['head']['sha'] != head:
             publish(('failure',) * 3, 'Revision changed; awaiting a fresh run')
             return

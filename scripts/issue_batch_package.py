@@ -40,8 +40,10 @@ def validate(path):
                  report_id not in report_ids,'duplicate or invalid report id')
             report_ids.add(report_id)
             need(isinstance(approval,dict) and set(approval)=={'kind','stableIssueId','admission'} and
-                 approval['kind']=='nonvehicle' and isinstance(approval['stableIssueId'],str) and
-                 isinstance(approval['admission'],dict),'explicit nonparking issue approval required')
+                 approval['kind'] in {'vehicle','nonvehicle'} and
+                 ((approval['kind']=='vehicle' and approval['stableIssueId'] is None) or
+                  (approval['kind']=='nonvehicle' and isinstance(approval['stableIssueId'],str))) and
+                 isinstance(approval['admission'],dict),'explicit issue approval required')
             identity=approval['admission'].get('issueIdentity')
             need(isinstance(identity,str) and HEX.fullmatch(identity) and identity not in seen,
                  'duplicate or invalid issue identity')

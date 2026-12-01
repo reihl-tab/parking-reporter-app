@@ -24,6 +24,12 @@ class SnapshotTests(unittest.TestCase):
    unrelated='c'*64
    with self.assertRaisesRegex(ValueError,'authenticated original claim missing'):
     scan([snap,snap],unrelated,out,'f'*64,pw,**dict(args,photo_oids={unrelated:'c'*40,out:'b'*40}))
+   # A fresh original whose hash appears in an unrelated issue journal only as that
+   # journal's outgoing photo is an unmatched evidence alias, not a fresh issue: refuse
+   # in default mode and in fresh-issue mode alike.
+   for extra in ({},dict(allow_unclaimed=True)):
+    with self.assertRaisesRegex(ValueError,'authenticated original claim missing: unmatched issue evidence alias'):
+     scan([snap,snap],out,out,'f'*64,pw,**dict(args,photo_oids={out:'b'*40},**extra))
  def test_complete_pair_and_unknown_alias_refuses(self):
   with tempfile.TemporaryDirectory() as root:
    root=Path(root);subprocess.run(['git','init','-q',str(root)],check=True)
