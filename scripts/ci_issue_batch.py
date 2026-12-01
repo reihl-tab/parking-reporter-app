@@ -6,8 +6,8 @@ All exact logical issues reserve before the first create, including mixed eviden
 import copy
 from approved_report import canonical, normalize, reserve, perform
 from bound_issue_input import verify
+from multi_original_issue import scan_manifest, reserve_one
 from issue_claim_store import IssueClaim
-from issue_history_snapshot import scan
 from issue_writer_fence import WriterFence
 from live_batch_input import need
 from report_issue_identity import admit
@@ -23,18 +23,22 @@ def execute(manifests,approvals,*,snapshots,photo_oids,key_id,seed,password,toke
     frozen=canonical([manifests,approvals])
     trees=[{p:e[2] for p,e in s.entries.items()} for s in snapshots]
     need(len(trees)==2,'both snapshots required')
-    fence=WriterFence(*trees);states=[];seen=set();report_ids=set()
+    fence=WriterFence(*trees);states=[];seen=set();report_ids=set();stable_ids=set()
     # Full package identity and history validation before any reservation or effects.
     for m,a in zip(manifests,approvals):
         need(isinstance(a,dict) and set(a)=={'kind','stableIssueId','admission'},'issue approval envelope refused')
         rid=m['report']['reportId'];need(rid not in report_ids,'duplicate batch report');report_ids.add(rid)
         binding=verify(m,a['admission'],key_id=key_id,seed=seed,kind=a['kind'],stable_issue_id=a['stableIssueId'])
         identity=binding['issueIdentity'];need(identity not in seen,'duplicate batch issue');seen.add(identity)
-        original=m['originals'][0]['sha256'];out=m['report']['photos'][0]['sha256']
-        state=scan(snapshots,original,out,identity,password,key_id=key_id,seed=seed,
-                   photo_oids={h:photo_oids[h] for h in {original,out}},allow_unclaimed=True)
+        if a['kind']=='nonvehicle':
+            need(a['stableIssueId'] not in stable_ids,'duplicate stable nonvehicle issue')
+            stable_ids.add(a['stableIssueId'])
+        originals={x['sha256'] for x in m['originals']}
+        state=scan_manifest(m, a, snapshots=snapshots, photo_oids=photo_oids,
+            key_id=key_id, seed=seed, password=password, allow_unclaimed=True)
         # Same-package evidence reuse also needs the explicit nonvehicle Warning choice.
-        state['reused']=state['reused'] or sum(x['originals'][0]['sha256']==original for x in manifests)>1
+        others=[x for x in manifests if x is not m]
+        state['reused']=state['reused'] or any(originals & {y['sha256'] for y in x['originals']} for x in others)
         states.append(state)
     def current_guard():
         need(canonical([manifests,approvals])==frozen,'issue batch changed')
@@ -51,13 +55,28 @@ def execute(manifests,approvals,*,snapshots,photo_oids,key_id,seed,password,toke
     current_guard()
     api.preflight([copy.deepcopy(m['report']) for m in manifests])
     current_guard()
+    class PreparedCaseApi:
+        def __init__(self,report):self.report=copy.deepcopy(report)
+        def preflight(self,reports):
+            need(reports==[self.report],'prepared case report changed')
+            current_guard()
+        def create(self,report):return api.create(report)
+        def attach(self,*args):return api.attach(*args)
     reserved=[]
-    for m,a in zip(manifests,approvals):
+    for m,a,state in zip(manifests,approvals,states):
         identity=a['admission']['issueIdentity']
-        claim=IssueClaim(identity,token,password,dict(a['admission'],stableIssueId=a['stableIssueId'],keyId=key_id),
-                         opener=opener,acknowledged=fence.acknowledge)
-        reserved.append(reserve(m,canonical(m),lambda unused:claim,run_id))
+        def factory(unused,identity=identity,a=a):
+            return IssueClaim(identity,token,password,dict(a['admission'],stableIssueId=a['stableIssueId'],keyId=key_id),
+                              opener=opener,acknowledged=fence.acknowledge)
+        if len(m['originals'])>1:
+            # One logical issue journal owns every original; reserve it (no municipal effect) now.
+            r=reserve_one(m,a,key_id=key_id,seed=seed,history=lambda *args,state=state:copy.deepcopy(state),
+                claim_factory=factory,api=PreparedCaseApi(m['report']),guard=current_guard,run_id=run_id)
+            if 'check' not in r:return dict(outcome='warning',warning=r['warning'],completed=done)
+            reserved.append((r['state'],r['check']))
+        else:
+            reserved.append((reserve(m,canonical(m),factory,run_id),current_guard))
         current_guard()
-    for state in reserved:
-        done.append(perform(state,api,current_guard))
+    for state,check in reserved:
+        done.append(perform(state,api,check))
     return dict(outcome='complete',completed=done)

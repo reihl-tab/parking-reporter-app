@@ -21,9 +21,11 @@ def contains(value, wanted):
     return False
 
 
-def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, key_id, seed, photo_oids, allow_unclaimed=False):
+def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, key_id, seed, photo_oids, allow_unclaimed=False, stable_issue_id=None):
     need(len(snapshots)==2 and all(isinstance(s,Snapshot) for s in snapshots), 'both immutable snapshots required')
     need('ledger.json' in snapshots[1].entries, 'legacy ledger missing')
+    need(type(allow_unclaimed) is bool, 'fresh evidence mode refused')
+    stable_held=False
     wanted={original_sha,outgoing_sha};rows=[];total=0;claim_results=[];relevant=[];authenticated=[]
     need(set(photo_oids)==wanted and all(isinstance(x,str) and len(x)==40 and
          all(c in '0123456789abcdef' for c in x) for x in photo_oids.values()),
@@ -71,6 +73,8 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                 expected=bind(record['manifest'],key_id=key_id,seed=seed,kind=binding.get('kind'),
                               stable_issue_id=binding.get('stableIssueId'))
                 need(all(binding.get(k)==v for k,v in expected.items()),'historical issue binding mismatch')
+                if stable_issue_id is not None and binding.get('kind') == 'nonvehicle' and binding.get('stableIssueId') == stable_issue_id:
+                    stable_held=True
                 same_original=any(x['sha256']==original_sha for x in record['manifest']['originals'])
                 need(not hit or same_original,'authenticated original claim missing: unmatched issue evidence alias')
                 if same_original:
@@ -118,6 +122,11 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
             permitted={'original.png','original.jpg','original.jpeg'}
             if report.get('status')=='filed_photos_attached':
                 permitted={receipt['manifest']['originals'][0]['path']}
+                # Legacy scalar photo anchors the first original; authenticate the
+                # currently scanned pair against its own exact nested path.
+                matching_originals=[o for o in receipt['manifest']['originals'] if o['sha256']==original_sha]
+                need(len(matching_originals)==1,'accepted archive original ambiguous')
+                photo_path=str(parent/matching_originals[0]['path'])
             need(report.get('photo') in permitted and
                  photo_path in snapshot.entries and
                  hashlib.sha256(snapshot.read(photo_path,25*1024*1024)).hexdigest()==original_sha,
@@ -145,4 +154,4 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
          'authenticated original claim missing')
     digest=hashlib.sha256(json.dumps(dict(commits=[s.commit for s in snapshots],rows=rows),
         sort_keys=True,separators=(',',':')).encode()).hexdigest()
-    return dict(snapshot=digest,reused=bool(claim_results),sameIssueHeld=any(r['sameIssueHeld'] for r in claim_results))
+    return dict(snapshot=digest,reused=bool(claim_results),sameIssueHeld=stable_held or any(r['sameIssueHeld'] for r in claim_results))
