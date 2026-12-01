@@ -113,6 +113,7 @@ jobs:
           /tmp/venv/bin/python scripts/test_approved_case_batch.py
           /tmp/venv/bin/python scripts/test_approved_batch_package.py
           /tmp/venv/bin/python scripts/test_approved_batch_history.py
+          /tmp/venv/bin/python scripts/test_infrastructure_followup.py
           /tmp/venv/bin/python scripts/test_report_issue_identity.py
           /tmp/venv/bin/python scripts/test_issue_reservation.py
           /tmp/venv/bin/python -m unittest discover -s scripts -p 'test_issue_*.py'
