@@ -71,6 +71,9 @@ jobs:
       - run: sh scripts/prepare_wrapper.sh
       - name: Warm pinned plugins before build or emulator tests
         run: python3 scripts/warm_gradle_plugins.py
+      # Ubuntu provides python3. testDebugUnitTest includes real HTTP client
+      # and submission-state tests that own a shared Python server child process
+      # on an ephemeral loopback port. No external network or credentials.
       - name: Build debug and verify release code generation
         run: |
           sh gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug assembleDebugAndroidTest compileReleaseKotlin

@@ -83,6 +83,14 @@ android {
     }
 }
 
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    // The real-client integration tests must rerun when the shared Python
+    // server changes, even if Kotlin sources did not change.
+    val sharedMunicipalServer = rootProject.file("tools/mock_municipal/server.py")
+    inputs.file(sharedMunicipalServer)
+    systemProperty("municipal.mock.server", sharedMunicipalServer.absolutePath)
+}
+
 tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(prepareRegionalMainAssets, prepareAddressTestAsset)
 }
