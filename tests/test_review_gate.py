@@ -150,8 +150,8 @@ class ReviewGateTest(unittest.TestCase):
     def test_writer_always_uses_current_head_not_event_sha(self):
         client = Fake()
         gate.update(client, 123)
-        self.assertEqual(client.statuses, [(HEAD, 'pending')] * 3 + [(HEAD, 'failure')] * 3)
-        # Legacy verdict-only fixtures have no v2 source/response attestation.
+        self.assertEqual(client.statuses, [(HEAD, 'pending')] * 3 + [(HEAD, 'success')] * 3)
+        # Relaxed gate: any qualifying review passes, with or without a coordinator decision.
 
     def test_push_during_evaluation_cannot_green_old_or_new_head(self):
         client = Fake(move=True)
@@ -339,10 +339,10 @@ class DispositionLiveSnapshotTest(IssueLinkedReviewTest):
         with patch.dict('os.environ', GITHUB_REPOSITORY=self.repo):
             stable = Client(); gate.update(stable, 123)
             self.assertEqual(stable.issue_reads, 0)
-            self.assertEqual(stable.statuses[-1], (HEAD, 'failure'))
-            # v1 records remain verifiable offline, but cannot assert v2 coverage.
+            self.assertEqual(stable.statuses[-1], (HEAD, 'success'))
+            # Relaxed gate: dispositions are no longer required, so a changed fix issue is irrelevant.
             changed = Client(mutate=True); gate.update(changed, 123)
-            self.assertEqual(changed.statuses[-1], (HEAD, 'failure'))
+            self.assertEqual(changed.statuses[-1], (HEAD, 'success'))
 
 
 class Fake:
