@@ -75,9 +75,9 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                 need(all(binding.get(k)==v for k,v in expected.items()),'historical issue binding mismatch')
                 if stable_issue_id is not None and binding.get('kind') == 'nonvehicle' and binding.get('stableIssueId') == stable_issue_id:
                     stable_held=True
-                need(not hit or any(x['sha256']==original_sha for x in record['manifest']['originals']),
-                     'authenticated original claim missing: unmatched issue evidence alias')
-                if any(x['sha256']==original_sha for x in record['manifest']['originals']):
+                same_original=any(x['sha256']==original_sha for x in record['manifest']['originals'])
+                need(not hit or same_original,'authenticated original claim missing: unmatched issue evidence alias')
+                if same_original:
                     authenticated.append(record)
                     claim_results.append(dict(sameIssueHeld=PurePosixPath(path).stem==current_identity))
                 # Different verified issue: evidence-only reuse. The immutable snapshot digest
@@ -149,7 +149,9 @@ def scan(snapshots, original_sha, outgoing_sha, current_identity, password, *, k
                      'nested archive photo not authenticated')
             need(hashlib.sha256(snapshot.read(photo_path,25*1024*1024)).hexdigest() in originals|outgoing,
                  'archive photo not authenticated')
-    need(bool(claim_results) or (allow_unclaimed and not relevant),'authenticated original claim missing')
+    need(type(allow_unclaimed) is bool,'fresh issue mode refused')
+    need(bool(claim_results) or (allow_unclaimed and not relevant),
+         'authenticated original claim missing')
     digest=hashlib.sha256(json.dumps(dict(commits=[s.commit for s in snapshots],rows=rows),
         sort_keys=True,separators=(',',':')).encode()).hexdigest()
     return dict(snapshot=digest,reused=bool(claim_results),sameIssueHeld=stable_held or any(r['sameIssueHeld'] for r in claim_results))

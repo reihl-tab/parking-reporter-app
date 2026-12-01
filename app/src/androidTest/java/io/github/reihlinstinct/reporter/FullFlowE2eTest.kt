@@ -215,7 +215,7 @@ class FullFlowE2eTest {
                     override fun login(): String { calls += "login"; return "synthetic-token" }
                     override fun upsertContact(token: String, contact: LinkedHashMap<String, Any?>): Map<String, Any?> {
                         calls += "contact"
-                        assertEquals(io.github.reihlinstinct.reporter.municipal.PassportSubmission.COMPATIBILITY_ID, contact["ContactIdNumber"])
+                        assertEquals(io.github.reihlinstinct.reporter.municipal.PassportSubmission.idForPayload(settings), contact["ContactIdNumber"])
                         assertEquals(io.github.reihlinstinct.reporter.municipal.PassportSubmission.INTERNATIONAL_PHONE_PLACEHOLDER, contact["MobilePhoneNumber"])
                         return mapOf("ContactIdInCRM" to "synthetic-contact")
                     }

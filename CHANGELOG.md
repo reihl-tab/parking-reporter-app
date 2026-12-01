@@ -6,6 +6,36 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-11-30
+
+### Features
+
+- feat(native): prepare inactive versioned wire intent journal (29b0ef8)
+
+### Other changes
+
+- Merge pull request #926 from reihlinstinct/feat/native-wire-durable-inactive (c798a29)
+- Merge main into feat/native-wire-durable-inactive (d336300)
+- Merge pull request #930 from reihlinstinct/review/qualified-review-and-reasoned-decision (5229124)
+- ci: run the v2 decision-gate suite in hosted repository checks (92a9507)
+- Merge pull request #946 from reihlinstinct/fix/batch-worker-stage-log (608561d)
+- Merge pull request #945 from reihlinstinct/fix/diagnose-report-batch-reader (69daf86)
+- test: locate the general-route call, not its definition, in the stage order check (97a091c)
+- approved batch worker: label bridge and execute stages after the guard (48206f9)
+- diagnose-batch-input: refuse unsupported package kinds, offer only issue and report kinds (2390a33)
+- approved batch worker: log stage token and exception class on refusal (217c678)
+- diagnose-batch-input: read general report batches with the report reader (466ac76)
+- ci: separate qualified review from reasoned finding disposition (3e7e777)
+- Merge pull request #928: recognize approved N9 native reviewer (cd8deaa)
+- ci: recognize approved N9 native reviewer without weakening gate (70c1f82)
+- Merge pull request #879 from reihlinstinct/dependabot/github_actions/actions/setup-java-6.3.0 (9bb160b)
+- Merge pull request #874 from reihlinstinct/dependabot/pip/certifi-2026.11.20 (d1173d3)
+- Merge qualified current main into dependency PR874 (1a5fec9)
+- Merge current main into dependency PR874 qualification (36d0bbe)
+- Merge current main into setup-java dependency update (459f3a4)
+- build(deps): bump actions/setup-java from 6.2.0 to 6.3.0 (091b92f)
+- build(deps): bump certifi from 2026.10.23 to 2026.11.20 (5bc3af7)
+
 ## [0.58.2] - 2026-11-26
 
 ### Fixes
