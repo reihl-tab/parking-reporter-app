@@ -6,6 +6,76 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-01
+
+### Features
+
+- feat: passport ID v5, ASCII-only normalization, shared vectors, offline safeguard text (#958 #959 #960 #961) (229fad3)
+- feat: passport ID review follow-ups (6418ab9)
+- feat: passport ID scheme v4, first digit always 5 to 9 (15221c8)
+- feat: passport ID scheme v3, first digit never 2 or 3 (81ed706)
+- feat: passport ID scheme v2, 8 hash digits plus Israeli check digit (438a0d2)
+- feat: derive passport-holder city ID from a hash of the passport number (d3ddc02)
+- feat(review): prepare authenticated email evidence verifier without activation (7a1b16c)
+- feat(issue): bind and submit complete multi-original nonvehicle evidence (d569b22)
+- feat: add inactive native batch intent contract (#922) (de7ea01)
+- feat: add inactive once-only bollard evidence followup core (78a2637)
+
+### Fixes
+
+- fix: move shared passport vectors to test resources (layout contract) (f153d0b)
+- fix(ci): warm pinned plugins before snapshot APK build (fb295ed)
+- fix(review): bind stable facts author identities and source base (766b5ef)
+- fix(issue): authenticate every nested accepted archive evidence pair (2e1fef2)
+- fix(issue): refuse cross-shape stable identity duplicates before effects (c7daa0b)
+- fix(native): accept canonical CRM-only municipal receipts (053ea0b)
+- fix(ci): stable release-independent dependency cache and bounded fallback (#816) (eea5fd9)
+
+### Other changes
+
+- Merge pull request #935 from reihlinstinct/feat/authenticated-review-import (d3a47f9)
+- Merge pull request #934 from reihlinstinct/feat/multi-original-nonvehicle-issues (146c654)
+- ci: retrigger after Maven Central 429 on pinned KSP resolution (7887e4d)
+- Merge pull request #822 from reihlinstinct/infrastructure-evidence-core (4ef0a8d)
+- Merge main into multi-original issues: fit multi-original execution to reserve-all-before-create batch flow (10c6f08)
+- Merge main into branch; keep both test lists (a2705a5)
+- Merge main into branch; keep both test lists (b8738bf)
+- Merge pull request #918 from reihlinstinct/feat/mixed-issue-batch-20261126 (59a282c)
+- Merge pull request #817 from reihlinstinct/fix/android-dependency-cache-identity (5503c04)
+- Merge pull request #871 from reihlinstinct/feat/bounded-photo-append (7f83abf)
+- Merge pull request #746 from reihlinstinct/test/shared-municipal-http (7c1f108)
+- Merge pull request #923 from reihlinstinct/feat/native-batch-intent-contract (0d98d74)
+- Merge pull request #938 from reihlinstinct/fix/snapshot-plugin-warm-preflight (13fbf56)
+- Merge pull request #878 from reihlinstinct/dependabot/gradle/androidx.camera-camera-view-1.7.0 (f9f7088)
+- Merge pull request #876 from reihlinstinct/dependabot/gradle/androidx.camera-camera-camera2-1.7.0 (e99f069)
+- Merge pull request #967: relax review gate to any qualifying review (7ec2d12)
+- ci: retrigger after transient KSP dependency resolution failure in display job (c21c013)
+- ci(review-gate): pass the review statuses when any qualifying review exists (f985387)
+- Merge pull request #957 from reihlinstinct/feat/passport-derived-id-20261130 (952a37e)
+- docs: drop ID-shaped literal from passport note (privacy scan) (5c7de45)
+- test(review): run import and decision adversarial suites in CI (0b0849d)
+- test: compare request counters with Android-compatible JSON APIs (ec91422)
+- Merge current main and adapt shared synthetic HTTP tests (4e1f2b3)
+- Merge current main into release-stable dependency cache identity (4c1a0e0)
+- PR918 follow-up: reservation residue test, vehicle Warning-boundary doc, unrelated-journal alias negative test (da5f38e)
+- Support explicit same-original mixed issue batches with all-case reservation (cecd052)
+- chore(deps): integrate current qualified main into CameraX PR878 (f01a26d)
+- chore(deps): integrate current qualified main into CameraX PR876 (9194337)
+- Merge qualified main preserving bounded append and private boundary checks (aac24cd)
+- build(deps): bump androidx.camera:camera-view from 1.4.2 to 1.7.0 (4c55f1a)
+- build(deps): bump androidx.camera:camera-camera2 from 1.4.2 to 1.7.0 (b47fcb1)
+- Anchor actual-worker test imports to repository root (23207d2)
+- Cover full bounded worker and real CAS provenance boundaries (0dc485e)
+- Run bounded image tests in pinned dependency environment (f05512d)
+- Add explicit bounded twenty-photo append continuation (1d79664)
+- docs: separate simulator provenance from unverified case-read admission (96bedbe)
+- test: cover documented queued-case receipt and exact attachment identifier pair (5671d81)
+- test: isolate invalid success flags from unrelated missing-field failures (b770ca2)
+- docs: describe shared HTTP contract coverage and native verification limits (0cb7c93)
+- test: run bounded reader against shared HTTP success and failure cases in CI (a1679d1)
+- test: exercise real Android transport and submission state over shared HTTP (7d85908)
+- test: extend shared municipal server for bounded case reads and client faults (fb92fff)
+
 ## [0.59.0] - 2026-11-30
 
 ### Features
