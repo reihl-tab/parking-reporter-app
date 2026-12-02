@@ -21,3 +21,89 @@ Local full Python discovery: 530 tests, zero failures, one existing skip, using 
 A separate read-only private-history check classified the two intended evidence sets without changing their refs or making a claim or municipal request. Those private identifiers are not included here.
 
 This candidate still requires independent review of complete adapter coverage, key derivation/custody, worker wiring and fault behavior, followed by required exact-head checks and qualified main integration. Parent core changes have their own review and qualification. No local test, acknowledgment file or successful read-only scan is permission to activate or replay an accepted/uncertain case.
+
+## Multi-original nonvehicle issues
+
+Issue packages may contain multiple exact original/approved-photo pairs for a nonvehicle
+request. Vehicle bindings remain single-original. Each pair is classified independently
+against the same two immutable complete history snapshots. A fresh pair is admitted only
+when no relevant alias exists; unknown or mismatched historical aliases refuse. Reuse of
+any member requires the exact warning bound to the entire ordered manifest and combined
+history digest. The primary original is only the warning locator, never the whole evidence.
+
+Multi-original nonvehicle identity uses a separate HMAC domain and the explicit stable issue
+ID. Reordering or extending evidence changes the manifest binding, not that logical issue
+slot. Existing single-original journals with that same stable ID also hold multi-original
+execution, and a later single-original request checks the same historical stable ID. The
+caller must preserve that stable ID and independently establish owner authority. No field in
+the package creates consent.
+
+One create-only encrypted issue journal owns every original/photo and all progress. The
+adapter deliberately does not reserve the same logical journal repeatedly as if each image
+were a separate issue. Every approved image is attached once, in approved order. Unknown
+claim acknowledgment, create or attachment outcomes stop with no automatic resume/retry.
+All unchanged source/private-tree CAS, VPN and receipt/archive checks remain mandatory.
+Legacy single-original paths and schema1/2 vehicle rules are not upgraded implicitly.
+
+Synthetic package/byte-staging/history/actual-worker tests cover a previously used photo
+plus a fresh second original, changed evidence binding, unknown aliases, same stable issue
+with changed evidence, one logical claim, complete attachments and second-attachment
+uncertainty preserving the first receipt. This is not live service or saved-source proof.
+
+Review fixback: batch admission also rejects repeated nonvehicle stable IDs even across
+single/multi identity domains, before preflight. Outgoing-only references without the matching
+original are intentionally unresolved aliases, not automatically harmless reuse. History
+classification is cached for immutable snapshots, not freshly rescanned per effect; the full
+live private-tree WriterFence is the actual movement guard. Synthetic tests cover both
+single/multi historical directions, reordered evidence hold, both mixed-batch orderings and
+real-worker second-attachment uncertainty with durable accepted-case/first-photo progress.
+
+Nested accepted archives support complete nonvehicle multi-original manifests only when
+all ordered originals/photos and every attached-progress entry match the authenticated
+complete issue record. Legacy scalar photo/hash fields remain anchors for the first pair;
+each history scan validates the exact current original's nested bytes. Flat legacy archive
+and vehicle shapes remain single-original. Missing/reordered progress, unknown aliases,
+extra evidence or conflicting hashes remain held, never treated as harmless reuse.
+
+## Mixed same-original batch
+
+The explicit version-3 package can contain a vehicle approval (`kind: vehicle`,
+`stableIssueId: null`, verified real plate) and a plate-free infrastructure
+approval (`kind: nonvehicle`, explicit stable issue ID). It does not use the
+legacy distinct-vehicle sharedOriginals exception or change schema 1/2 rules.
+
+Both new and previously authenticated originals can enter this controller.
+Unknown legacy aliases still refuse. A nonvehicle member sharing the original
+with another member needs the exact bound REUSED_PHOTO acknowledgment even if
+no earlier historical claim exists. An acknowledgment in a package is not owner
+authority, which the caller must separately establish. Vehicle members never take
+the Warning path: reused vehicle evidence with its own verified real plate is
+admitted without a REUSED_PHOTO choice, and an acknowledgment attached to a
+vehicle member refuses.
+
+All bindings, histories and Warning decisions are checked before preflight.
+One bridge preflight prepares the entire batch, then every issue reserves with
+create-only encrypted CAS before the first CreateCase. A later reservation
+conflict therefore prevents all creates. The reservations already made then
+remain as reserved no-replay journal entries, so a same-package retry refuses
+as same-issue-held until they are reconciled; nothing is silently replayed or
+rolled back. Every effect checks the unchanged
+source/write fence; an uncertain create or attachment stops without replay and
+preserves earlier completed receipts. Original bytes and each approved outgoing
+image remain exactly pinned. No fake plate is added to infrastructure payloads.
+
+Synthetic worker entrypoint tests cover mixed previously used/fresh evidence,
+missing acknowledgment, later reservation conflict and its no-replay residue,
+and second-create uncertainty. Snapshot tests cover the refusal of a fresh
+original whose hash matches only an unrelated issue journal.
+They patch external source/transport ports, not the package reader, byte staging,
+history decoder, identity binding, reservation controller or encrypted claim store.
+This is not proof of a live municipal mixed submission, physical-device UI flow
+or qualification of a saved operational source branch. No real report is needed
+to test this change. Existing saved routes and their immutable source pins are
+not updated by this PR. No screen or translation changed; native user-guide
+updates are not applicable to this controller-only change.
+
+## Multi-original issues in the reserve-all-before-create batch
+
+A multi-original nonvehicle issue now takes part in the same batch flow as single-original issues. History classification uses the fresh-evidence mode for every member, same-package reuse is detected across any shared original, and a multi-original issue reserves its one logical journal (no municipal effect) in the same reservation pass. Only after every issue in the batch has reserved does the first CreateCase run, so a later reservation conflict still prevents all creates.

@@ -6,6 +6,137 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-01
+
+### Features
+
+- feat: passport ID v5, ASCII-only normalization, shared vectors, offline safeguard text (#958 #959 #960 #961) (229fad3)
+- feat: passport ID review follow-ups (6418ab9)
+- feat: passport ID scheme v4, first digit always 5 to 9 (15221c8)
+- feat: passport ID scheme v3, first digit never 2 or 3 (81ed706)
+- feat: passport ID scheme v2, 8 hash digits plus Israeli check digit (438a0d2)
+- feat: derive passport-holder city ID from a hash of the passport number (d3ddc02)
+- feat(review): prepare authenticated email evidence verifier without activation (7a1b16c)
+- feat(issue): bind and submit complete multi-original nonvehicle evidence (d569b22)
+- feat: add inactive native batch intent contract (#922) (de7ea01)
+- feat: add inactive once-only bollard evidence followup core (78a2637)
+
+### Fixes
+
+- fix: move shared passport vectors to test resources (layout contract) (f153d0b)
+- fix(ci): warm pinned plugins before snapshot APK build (fb295ed)
+- fix(review): bind stable facts author identities and source base (766b5ef)
+- fix(issue): authenticate every nested accepted archive evidence pair (2e1fef2)
+- fix(issue): refuse cross-shape stable identity duplicates before effects (c7daa0b)
+- fix(native): accept canonical CRM-only municipal receipts (053ea0b)
+- fix(ci): stable release-independent dependency cache and bounded fallback (#816) (eea5fd9)
+
+### Other changes
+
+- Merge pull request #935 from reihlinstinct/feat/authenticated-review-import (d3a47f9)
+- Merge pull request #934 from reihlinstinct/feat/multi-original-nonvehicle-issues (146c654)
+- ci: retrigger after Maven Central 429 on pinned KSP resolution (7887e4d)
+- Merge pull request #822 from reihlinstinct/infrastructure-evidence-core (4ef0a8d)
+- Merge main into multi-original issues: fit multi-original execution to reserve-all-before-create batch flow (10c6f08)
+- Merge main into branch; keep both test lists (a2705a5)
+- Merge main into branch; keep both test lists (b8738bf)
+- Merge pull request #918 from reihlinstinct/feat/mixed-issue-batch-20261126 (59a282c)
+- Merge pull request #817 from reihlinstinct/fix/android-dependency-cache-identity (5503c04)
+- Merge pull request #871 from reihlinstinct/feat/bounded-photo-append (7f83abf)
+- Merge pull request #746 from reihlinstinct/test/shared-municipal-http (7c1f108)
+- Merge pull request #923 from reihlinstinct/feat/native-batch-intent-contract (0d98d74)
+- Merge pull request #938 from reihlinstinct/fix/snapshot-plugin-warm-preflight (13fbf56)
+- Merge pull request #878 from reihlinstinct/dependabot/gradle/androidx.camera-camera-view-1.7.0 (f9f7088)
+- Merge pull request #876 from reihlinstinct/dependabot/gradle/androidx.camera-camera-camera2-1.7.0 (e99f069)
+- Merge pull request #967: relax review gate to any qualifying review (7ec2d12)
+- ci: retrigger after transient KSP dependency resolution failure in display job (c21c013)
+- ci(review-gate): pass the review statuses when any qualifying review exists (f985387)
+- Merge pull request #957 from reihlinstinct/feat/passport-derived-id-20261130 (952a37e)
+- docs: drop ID-shaped literal from passport note (privacy scan) (5c7de45)
+- test(review): run import and decision adversarial suites in CI (0b0849d)
+- test: compare request counters with Android-compatible JSON APIs (ec91422)
+- Merge current main and adapt shared synthetic HTTP tests (4e1f2b3)
+- Merge current main into release-stable dependency cache identity (4c1a0e0)
+- PR918 follow-up: reservation residue test, vehicle Warning-boundary doc, unrelated-journal alias negative test (da5f38e)
+- Support explicit same-original mixed issue batches with all-case reservation (cecd052)
+- chore(deps): integrate current qualified main into CameraX PR878 (f01a26d)
+- chore(deps): integrate current qualified main into CameraX PR876 (9194337)
+- Merge qualified main preserving bounded append and private boundary checks (aac24cd)
+- build(deps): bump androidx.camera:camera-view from 1.4.2 to 1.7.0 (4c55f1a)
+- build(deps): bump androidx.camera:camera-camera2 from 1.4.2 to 1.7.0 (b47fcb1)
+- Anchor actual-worker test imports to repository root (23207d2)
+- Cover full bounded worker and real CAS provenance boundaries (0dc485e)
+- Run bounded image tests in pinned dependency environment (f05512d)
+- Add explicit bounded twenty-photo append continuation (1d79664)
+- docs: separate simulator provenance from unverified case-read admission (96bedbe)
+- test: cover documented queued-case receipt and exact attachment identifier pair (5671d81)
+- test: isolate invalid success flags from unrelated missing-field failures (b770ca2)
+- docs: describe shared HTTP contract coverage and native verification limits (0cb7c93)
+- test: run bounded reader against shared HTTP success and failure cases in CI (a1679d1)
+- test: exercise real Android transport and submission state over shared HTTP (7d85908)
+- test: extend shared municipal server for bounded case reads and client faults (fb92fff)
+
+## [0.59.0] - 2026-11-30
+
+### Features
+
+- feat(native): prepare inactive versioned wire intent journal (29b0ef8)
+
+### Other changes
+
+- Merge pull request #926 from reihlinstinct/feat/native-wire-durable-inactive (c798a29)
+- Merge main into feat/native-wire-durable-inactive (d336300)
+- Merge pull request #930 from reihlinstinct/review/qualified-review-and-reasoned-decision (5229124)
+- ci: run the v2 decision-gate suite in hosted repository checks (92a9507)
+- Merge pull request #946 from reihlinstinct/fix/batch-worker-stage-log (608561d)
+- Merge pull request #945 from reihlinstinct/fix/diagnose-report-batch-reader (69daf86)
+- test: locate the general-route call, not its definition, in the stage order check (97a091c)
+- approved batch worker: label bridge and execute stages after the guard (48206f9)
+- diagnose-batch-input: refuse unsupported package kinds, offer only issue and report kinds (2390a33)
+- approved batch worker: log stage token and exception class on refusal (217c678)
+- diagnose-batch-input: read general report batches with the report reader (466ac76)
+- ci: separate qualified review from reasoned finding disposition (3e7e777)
+- Merge pull request #928: recognize approved N9 native reviewer (cd8deaa)
+- ci: recognize approved N9 native reviewer without weakening gate (70c1f82)
+- Merge pull request #879 from reihlinstinct/dependabot/github_actions/actions/setup-java-6.3.0 (9bb160b)
+- Merge pull request #874 from reihlinstinct/dependabot/pip/certifi-2026.11.20 (d1173d3)
+- Merge qualified current main into dependency PR874 (1a5fec9)
+- Merge current main into dependency PR874 qualification (36d0bbe)
+- Merge current main into setup-java dependency update (459f3a4)
+- build(deps): bump actions/setup-java from 6.2.0 to 6.3.0 (091b92f)
+- build(deps): bump certifi from 2026.10.23 to 2026.11.20 (5bc3af7)
+
+## [0.58.2] - 2026-11-26
+
+### Fixes
+
+- fix(metrics): diagnose API refusal without leaking response data (#912) (a15bc48)
+- fix(ci): qualify exact historical public Git inventory fingerprint (a1ab5c4)
+- fix(ci): revoke earlier disposition after malformed trusted record (3119708)
+
+### Other changes
+
+- Merge pull request #909: bind accepted archive and nested photo evidence (6dd973e)
+- Merge pull request #881 from reihlinstinct/dependabot/gradle/com.android.application-9.5.2 (cc03ca2)
+- Merge current main into dependency PR881 qualification (735bd0f)
+- Merge pull request #880 from reihlinstinct/dependabot/github_actions/ossf/scorecard-action-2.6.0 (70faee2)
+- Merge pull request #877 from reihlinstinct/dependabot/github_actions/github/codeql-action/upload-sarif-4.39.4 (8584e92)
+- Merge pull request #790 from reihlinstinct/security/official-wrapper-validation (db6f9e9)
+- Merge remote-tracking branch 'origin/main' into fix/main-reuse-archive-compat-20261126 (4f686ec)
+- Merge pull request #905 from reihlinstinct/fix/main-exact-public-inventory-fingerprint (37cde32)
+- Merge pull request #843 from reihlinstinct/fix-review-disposition-revocation (ab90028)
+- Merge pull request #886 from reihlinstinct/prep/vpn-login-proof-boundary (649c217)
+- Merge pull request #875 from reihlinstinct/dependabot/github_actions/github/codeql-action/init-4.39.4 (18ee28e)
+- Merge pull request #882 from reihlinstinct/dependabot/github_actions/github/codeql-action/analyze-4.39.4 (c7e92f7)
+- Bind accepted archive aliases and nested photo evidence on main (#908) (cd6b475)
+- prep: isolate inactive VPN login diagnostic admission boundary (d106d47)
+- build(deps): bump github/codeql-action/analyze from 4.39.3 to 4.39.4 (ca03e0f)
+- build(deps): bump com.android.application from 9.5.1 to 9.5.2 (67fa7da)
+- build(deps): bump ossf/scorecard-action from 2.5.0 to 2.6.0 (b6ef726)
+- build(deps): bump github/codeql-action/upload-sarif (8eace32)
+- build(deps): bump github/codeql-action/init from 4.39.3 to 4.39.4 (c7e38cd)
+- Validate the tracked wrapper using official Gradle checksums (4f76c16)
+
 ## [0.58.1] - 2026-11-25
 
 ### Fixes
