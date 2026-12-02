@@ -65,6 +65,7 @@ jobs:
         if: steps.exists.outputs.cache-hit != 'true'
         run: |
           sh scripts/prepare_wrapper.sh
+          python3 scripts/warm_gradle_plugins.py
           sh gradlew --no-daemon assembleDebug assembleDebugAndroidTest
       - name: Create, prepare and cleanly shut down the snapshot
         if: steps.exists.outputs.cache-hit != 'true'

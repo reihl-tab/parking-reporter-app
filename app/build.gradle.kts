@@ -37,8 +37,8 @@ android {
         minSdk = 26
         targetSdk = 37
         if (providers.gradleProperty("previewArm64").isPresent) { ndk { abiFilters += "arm64-v8a" } }
-        versionCode = 206
-        versionName = "0.58.1"
+        versionCode = 209
+        versionName = "0.60.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures {
@@ -88,6 +88,14 @@ android {
     }
 }
 
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    // The real-client integration tests must rerun when the shared Python
+    // server changes, even if Kotlin sources did not change.
+    val sharedMunicipalServer = rootProject.file("tools/mock_municipal/server.py")
+    inputs.file(sharedMunicipalServer)
+    systemProperty("municipal.mock.server", sharedMunicipalServer.absolutePath)
+}
+
 tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(prepareRegionalMainAssets, prepareAddressTestAsset)
 }
@@ -135,9 +143,9 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
-    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.4.2")
-    implementation("androidx.camera:camera-view:1.4.2")
+    implementation("androidx.camera:camera-view:1.7.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     implementation("androidx.compose.material3:material3")

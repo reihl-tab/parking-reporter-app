@@ -110,6 +110,26 @@ class WorkerTest(unittest.TestCase):
             self.assertEqual(w.main(),1)
             guard.assert_not_called();snapshot.assert_not_called()
 
+    def test_refusal_logs_only_stage_token_and_exception_class(self):
+        import io, contextlib
+        out=io.StringIO()
+        with patch.object(w.sys,'argv',['worker']), patch.dict(w.os.environ,{},clear=True), contextlib.redirect_stdout(out):
+            self.assertEqual(w.main(),1)
+        text=out.getvalue()
+        self.assertIn('APPROVED_BATCH_STAGE stage=start error=',text)
+        self.assertIn('APPROVED_BATCH_STOPPED_RECONCILE_NO_REPLAY',text)
+        self.assertNotIn('batch route not activated',text)
+
+    def test_stage_label_moves_past_guard_through_bridge_and_execution(self):
+        source=Path(w.__file__).read_text()
+        order=["stage_name = 'guard'\n        guard()","stage_name = 'bridge'","from live_batch_hybrid import BridgeAdapter",
+               "stage_name = 'execute'","run_general_preserving_receipts(root"]
+        positions=[source.index(item) for item in order[:-1]]+[source.rindex(order[-1])]
+        self.assertEqual(positions,sorted(positions))
+        # The label must not still read 'guard' when the bridge or execution can fail.
+        after_guard=source.split("stage_name = 'guard'",1)[1].split('except BaseException as error:',1)[0]
+        self.assertNotIn("stage_name = 'guard'",after_guard)
+
     def test_private_git_fetch_has_fixed_url_no_checkout_no_inherited_secrets(self):
         import tempfile, io, json
         env=dict(PATH='/synthetic/bin',BATCH_PRIVATE_CONTENTS_TOKEN='synthetic-token',UNRELATED_SECRET='do-not-inherit')
@@ -131,6 +151,34 @@ class WorkerTest(unittest.TestCase):
             self.assertEqual(child['GIT_CONFIG_VALUE_1'],'false')
             self.assertEqual(child['GIT_CONFIG_VALUE_2'],'')
             self.assertEqual(child['GIT_TERMINAL_PROMPT'],'0')
+
+
+
+class NestedHistoryFetchTest(unittest.TestCase):
+    def test_issue_second_pass_fetches_nested_only_with_bounds(self):
+        import tempfile, io, json
+        sha='a'*64
+        env=dict(PATH='/synthetic/bin',BATCH_PRIVATE_CONTENTS_TOKEN='synthetic-token',
+                 BATCH_CONFIRM='FILE_APPROVED_ISSUE_BATCH_ONCE')
+        def row(path, oid, size=10):
+            return dict(path=path,mode='100644',type='blob',sha=oid*40,size=size)
+        rows=[row('reports/synthetic/report.json','c'),
+              row('reports/synthetic/originals/photo-1.jpg','d'),
+              row('reports/synthetic/photos/approved-1.jpg','e'),
+              row('reports/other/photos/approved-1.jpg','f')]
+        def run(size=10):
+            rows[2]['size']=size
+            with tempfile.TemporaryDirectory() as directory, patch.object(w.subprocess,'run') as execute, \
+                 patch.object(w.urllib.request,'build_opener') as opener, \
+                 patch.object(w.Snapshot,'read',return_value=json.dumps(dict(photo_sha256=sha)).encode()):
+                opener.return_value.open.side_effect=lambda *a,**k:io.BytesIO(json.dumps(dict(truncated=False,tree=rows)).encode())
+                w.history_snapshot(Path(directory),env,['1'*40,'2'*40],{sha:'d'*40})
+                fetched=execute.call_args_list[-1].kwargs['input'].decode().splitlines()
+                self.assertEqual(fetched,['e'*40])
+                self.assertNotIn('f'*40,fetched)
+        run()
+        with self.assertRaisesRegex(ValueError,'historical object refused'):run(25*1024*1024+1)
+        with patch('approved_batch_history.MAX_TOTAL',15), self.assertRaisesRegex(ValueError,'history capacity refused'):run()
 
 
 
