@@ -342,32 +342,73 @@ def any_review_evaluate(reviews, author):
 
 
 class Client:
+    """REST + GraphQL transports with bounded rate-limit backoff.
+
+    Sweep reads run on GraphQL, whose per-hour points budget is separate from
+    the REST bucket the rest of this repository's CI consumes. A full sweep of
+    every open PR costs a handful of GraphQL calls instead of thousands of REST
+    calls, which is what kept exhausting the REST rate limit (HTTP 403
+    "API rate limit exceeded for installation") before the first read finished.
+    """
+
+    GRAPHQL = 'https://api.github.com/graphql'
+    RETRY_DELAYS = (5, 15, 45, 60)
+
     def __init__(self, repo, token):
+        owner, name = repo.split('/')
+        self.owner, self.name = owner, name
         self.base = 'https://api.github.com/repos/' + repo
         self.token = token
+
+    def _limited(self, code, body):
+        return code in (403, 429) and 'rate limit' in body.lower()
+
+    def _open(self, req, label):
+        for attempt in range(len(self.RETRY_DELAYS) + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return r.read()
+            except urllib.error.HTTPError as exc:
+                body = exc.read()[:300].decode('utf-8', 'replace')
+                # Diagnostics only: log the failing endpoint and GitHub's message, never the token.
+                print('GitHub API error %s on %s: %s' % (exc.code, label, body), file=sys.stderr)
+                if self._limited(exc.code, body) and attempt < len(self.RETRY_DELAYS):
+                    retry_after = exc.headers.get('Retry-After') if exc.headers else None
+                    try:
+                        delay = min(max(int(retry_after), 1), 60) if retry_after else self.RETRY_DELAYS[attempt]
+                    except (TypeError, ValueError):
+                        delay = self.RETRY_DELAYS[attempt]
+                    print('Rate limited; retry %d/%d after %ds' % (attempt + 1, len(self.RETRY_DELAYS), delay), file=sys.stderr)
+                    time.sleep(delay)
+                    continue
+                raise
+        raise RuntimeError('unreachable')
 
     def api(self, path, data=None):
         req = urllib.request.Request(self.base + path,
             data=None if data is None else json.dumps(data).encode(),
             headers={'Authorization': 'Bearer ' + self.token,
                      'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json'})
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return json.load(r)
-        except urllib.error.HTTPError as exc:
-            # Diagnostics only: log the failing endpoint and GitHub's message, never the token.
-            print('GitHub API error %s on %s: %s' % (exc.code, path.split('?')[0],
-                  exc.read()[:300].decode('utf-8', 'replace')), file=sys.stderr)
-            raise
+        return json.loads(self._open(req, path.split('?')[0]))
 
-    def pages(self, path):
-        result = []
-        for page in range(1, 101):
-            rows = self.api(path + ('&' if '?' in path else '?') + f'per_page=100&page={page}')
-            result.extend(rows)
-            if len(rows) < 100:
-                return result
-        raise RuntimeError('Review pagination limit reached; refusing success')
+    def graphql(self, query, variables):
+        payload = json.dumps({'query': query, 'variables': variables}).encode()
+        for attempt in range(len(self.RETRY_DELAYS) + 1):
+            req = urllib.request.Request(self.GRAPHQL, data=payload,
+                headers={'Authorization': 'Bearer ' + self.token,
+                         'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json'})
+            result = json.loads(self._open(req, '/graphql'))
+            errors = result.get('errors') or []
+            if any(isinstance(e, dict) and e.get('type') == 'RATE_LIMITED' for e in errors):
+                if attempt < len(self.RETRY_DELAYS):
+                    delay = self.RETRY_DELAYS[attempt]
+                    print('GraphQL rate limited; retry %d/%d after %ds' % (attempt + 1, len(self.RETRY_DELAYS), delay), file=sys.stderr)
+                    time.sleep(delay)
+                    continue
+            if errors:
+                raise RuntimeError('GraphQL errors: %s' % json.dumps(errors)[:300])
+            return result['data']
+        raise RuntimeError('unreachable')
 
     def status(self, head, state, description, context=CONTEXT):
         result = self.api('/statuses/' + head, {'state': state, 'context': context,
@@ -377,66 +418,179 @@ class Client:
                 or result.get('context') != context or result.get('state') != state):
             raise RuntimeError('Status response did not identify the exact requested head')
 
+SWEEP_QUERY = '''
+query($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(first: 25, states: OPEN, baseRefName: "main", after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        number
+        headRefOid
+        author { login __typename }
+        headRef { target { ... on Commit { status { contexts { context state description createdAt } } } } }
+        reviews(last: 100) {
+          pageInfo { hasNextPage }
+          nodes {
+            databaseId
+            body
+            state
+            author { login __typename }
+            commit { oid }
+            comments(first: 100) {
+              pageInfo { hasNextPage }
+              nodes { databaseId body path line originalLine commit { oid } }
+            }
+          }
+        }
+        comments(last: 100) {
+          pageInfo { hasNextPage }
+          nodes { databaseId body author { login __typename } }
+        }
+      }
+    }
+  }
+}'''
 
-def update(client, number):
-    path = '/pulls/' + str(number)
-    pr = client.api(path)
-    if pr.get('state') != 'open' or pr.get('base', {}).get('ref') != 'main':
-        return
-    head = pr['head']['sha']
+
+def user_of(node):
+    author = node.get('author') or {}
+    return {'login': author.get('login'),
+            'type': 'Bot' if author.get('__typename') == 'Bot' else 'User'}
+
+
+def shape_node(node):
+    """Reproduce the exact REST-shaped evidence the evaluators were verified against."""
+    reviews, comments = [], []
+    for r in (node.get('reviews') or {}).get('nodes') or []:
+        rid = r.get('databaseId')
+        reviews.append({'id': rid, 'body': r.get('body'), 'state': r.get('state'),
+                        'user': user_of(r),
+                        'commit_id': (r.get('commit') or {}).get('oid')})
+        for c in ((r.get('comments') or {}).get('nodes') or []):
+            comments.append({'id': c.get('databaseId'), 'body': c.get('body'),
+                             'path': c.get('path'), 'line': c.get('line'),
+                             'original_line': c.get('originalLine'),
+                             'commit_id': (c.get('commit') or {}).get('oid'),
+                             'pull_request_review_id': rid})
+    attestations = [{'id': c.get('databaseId'), 'body': c.get('body'), 'user': user_of(c)}
+                    for c in (node.get('comments') or {}).get('nodes') or []]
+    published = {}
+    target = ((node.get('headRef') or {}).get('target') or {})
+    for ctx in ((target.get('status') or {}).get('contexts') or []):
+        name, at = ctx.get('context'), ctx.get('createdAt') or ''
+        if name in published and published[name][2] >= at:
+            continue
+        published[name] = (str(ctx.get('state') or '').lower(), ctx.get('description') or '', at)
+    return {'number': node.get('number'), 'head': node.get('headRefOid'),
+            'author': (node.get('author') or {}).get('login'),
+            'reviews': reviews, 'comments': comments, 'attestations': attestations,
+            'published': published}
+
+
+def sweep(client):
+    """One batched snapshot of every open PR; fail closed on unbounded evidence."""
+    shaped = {}
+    after = None
+    while True:
+        data = client.graphql(SWEEP_QUERY, {'owner': client.owner, 'name': client.name, 'after': after})
+        connection = data['repository']['pullRequests']
+        for node in connection['nodes']:
+            number = node.get('number')
+            if (node.get('reviews', {}).get('pageInfo', {}).get('hasNextPage')
+                    or node.get('comments', {}).get('pageInfo', {}).get('hasNextPage')
+                    or any((r.get('comments') or {}).get('pageInfo', {}).get('hasNextPage')
+                           for r in (node.get('reviews') or {}).get('nodes') or [])):
+                raise RuntimeError('PR %s exceeds the bounded GraphQL read budget; refusing success' % number)
+            shaped[number] = shape_node(node)
+        if not connection['pageInfo']['hasNextPage']:
+            return shaped
+        after = connection['pageInfo']['endCursor']
+
+
+def complete_evidence(client, evidence):
+    """Decision records are rare; their issue/compare reads stay REST and lazy."""
+    path = '/pulls/' + str(evidence['number'])
+    records = [r for r in decisions(evidence['attestations']) if isinstance(r, dict)]
+    numbers, pairs = set(), set()
+    if records:
+        latest = records[-1]
+        reviewed = latest.get('reviewed_sha')
+        if (isinstance(reviewed, str) and re.fullmatch('[0-9a-f]{40}', reviewed)
+                and reviewed != evidence['head']):
+            pairs.add((reviewed, evidence['head']))
+        by_id = {r['id']: r for r in evidence['reviews']}
+        for record in records:
+            inventories = record.get('reviews', [])
+            if not isinstance(inventories, list):
+                continue
+            for inv in inventories:
+                if not isinstance(inv, dict) or not isinstance(inv.get('findings'), list):
+                    continue
+                for f in inv['findings']:
+                    if not isinstance(f, dict):
+                        continue
+                    if type(f.get('issue')) is int and f['issue'] > 0:
+                        numbers.add(f['issue'])
+                    old = by_id.get(inv.get('review_id'), {}).get('commit_id')
+                    new = by_id.get(f.get('fresh_review_id'), {}).get('commit_id')
+                    if (all(isinstance(s, str) and re.fullmatch('[0-9a-f]{40}', s) for s in (old, new))
+                            and old != new):
+                        pairs.add((old, new))
+    if len(numbers) > 100 or len(pairs) > 100:
+        raise RuntimeError('Decision evidence exceeds bounded read budget')
+    evidence['issues'] = {n: client.api('/issues/' + str(n)) for n in sorted(numbers)}
+    evidence['comparisons'] = {(a, b): client.api('/compare/' + a + '...' + b) for a, b in sorted(pairs)}
+
+
+def canon(value):
+    if isinstance(value, dict):
+        return {(k if isinstance(k, str) else json.dumps(k)): canon(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [canon(v) for v in value]
+    return value
+
+
+def evidence_key(evidence):
+    comparable = {k: evidence[k] for k in ('head', 'issues', 'comparisons')}
+    for k, idkey in (('reviews', 'id'), ('comments', 'id'), ('attestations', 'id')):
+        comparable[k] = sorted(evidence[k], key=lambda r: r.get(idkey) or 0)
+    return json.dumps(canon(comparable), sort_keys=True, separators=(',', ':'), ensure_ascii=False, default=str)
+
+
+def update(client, first, second):
+    number, head = first['number'], first['head']
     contexts = (REVIEW_CONTEXT, DECISION_CONTEXT, CONTEXT)
+    published = {k: v[:2] for k, v in first['published'].items()}
+
     def publish(states, reason):
         for context, state in zip(contexts, states):
+            if published.get(context) == (state, reason):
+                continue  # Statuses are append-only; rewriting an identical state is pure churn.
             client.status(head, state, reason, context=context)
-    publish(('pending',) * 3, 'Checking review coverage and coordinator decision')
+            published[context] = (state, reason)
+
     try:
-        def snapshot():
-            reviews = client.pages(path + '/reviews')
-            comments = client.pages(path + '/comments')
-            attestations = client.pages('/issues/' + str(number) + '/comments')
-            records = [r for r in decisions(attestations) if isinstance(r, dict)]
-            numbers, pairs = set(), set()
-            if records:
-                latest = records[-1]
-                reviewed = latest.get('reviewed_sha')
-                if isinstance(reviewed, str) and re.fullmatch('[0-9a-f]{40}', reviewed) and reviewed != head:
-                    pairs.add((reviewed, head))
-                by_id = {r['id']: r for r in reviews}
-                for record in records:
-                    inventories = record.get('reviews', [])
-                    if not isinstance(inventories, list):
-                        continue
-                    for inv in inventories:
-                        if not isinstance(inv, dict) or not isinstance(inv.get('findings'), list):
-                            continue
-                        for f in inv['findings']:
-                            if not isinstance(f, dict):
-                                continue
-                            if type(f.get('issue')) is int and f['issue'] > 0:
-                                numbers.add(f['issue'])
-                            old = by_id.get(inv.get('review_id'), {}).get('commit_id')
-                            new = by_id.get(f.get('fresh_review_id'), {}).get('commit_id')
-                            if all(isinstance(s, str) and re.fullmatch('[0-9a-f]{40}', s) for s in (old, new)) and old != new:
-                                pairs.add((old, new))
-            if len(numbers) > 100 or len(pairs) > 100:
-                raise RuntimeError('Decision evidence exceeds bounded read budget')
-            issues = {n: client.api('/issues/' + str(n)) for n in sorted(numbers)}
-            comparisons = {(a, b): client.api('/compare/' + a + '...' + b) for a, b in sorted(pairs)}
-            return reviews, comments, attestations, issues, comparisons
-        evidence = snapshot()
-        if client.api(path)['head']['sha'] != head:
+        complete_evidence(client, first)
+        complete_evidence(client, second)
+        if second['head'] != head:
             publish(('failure',) * 3, 'Revision changed; awaiting a fresh run')
             return
-        fresh = snapshot()
-        if evidence != fresh:
+        if evidence_key(first) != evidence_key(second):
             publish(('failure',) * 3, 'Review or decision evidence changed; awaiting a fresh run')
             return
-        present, disposed, reason = any_review_evaluate(evidence[0], pr['user']['login'])
-        if client.api(path)['head']['sha'] != head:
-            publish(('failure',) * 3, 'Revision changed; awaiting a fresh run')
-            return
-        publish(('success' if present else 'failure', 'success' if disposed else 'failure',
-                 'success' if present and disposed else 'failure'), reason)
+        present, disposed, reason = any_review_evaluate(first['reviews'], first['author'])
+        states = ('success' if present else 'failure',
+                  'success' if disposed else 'failure',
+                  'success' if present and disposed else 'failure')
+        if all(published.get(c) == (s, reason) for c, s in zip(contexts, states)):
+            return  # Published state already reflects this exact verdict; nothing to write.
+        # Close the merge race on previously-green heads before re-evaluating.
+        stale_green = [c for c, s in zip(contexts, states)
+                       if published.get(c, ('',))[0] == 'success' and s != 'success']
+        for context in stale_green:
+            client.status(head, 'pending', 'Checking review coverage and coordinator decision', context=context)
+            published[context] = ('pending', 'Checking review coverage and coordinator decision')
+        publish(states, reason)
     except Exception:
         publish(('failure',) * 3, 'Review verification failed; no merge authorization')
         raise
@@ -445,13 +599,19 @@ def update(client, number):
 def main():
     client = Client(os.environ['GITHUB_REPOSITORY'], os.environ['GH_TOKEN'])
     # Ignore event payloads; sweep current PRs after coalesced events.
-    numbers = [p['number'] for p in client.pages('/pulls?state=open&base=main')]
+    # Two independent batched snapshots preserve the double-read race check.
+    first = sweep(client)
+    second = sweep(client)
     failed = False
-    for number in numbers:
+    for number in sorted(first):
+        if number not in second:
+            continue  # Closed mid-sweep; no verdict to publish and the next run skips it.
         try:
-            update(client, number)
+            update(client, first[number], second[number])
         except Exception:
             failed = True  # continue so one bad PR never leaves later PRs unchecked
+    for number in sorted(set(second) - set(first)):
+        failed = True  # A PR opened mid-sweep gets its verdict on the next run.
     if failed:
         raise RuntimeError('One or more review checks failed')
 
