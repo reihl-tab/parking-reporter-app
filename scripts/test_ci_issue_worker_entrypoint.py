@@ -1,8 +1,10 @@
 """Actual worker main, real package/staging/history/controller/CAS, synthetic external ports."""
-import unittest,tempfile,subprocess,json,hashlib,base64,io,os,zipfile,copy
+import unittest,tempfile,subprocess,json,hashlib,base64,io,os,sys,zipfile,copy
 from pathlib import Path
 from unittest.mock import patch
 from contextlib import redirect_stdout
+# The worker adds the repository root itself at run time; patch('trial.l2tp...') resolves it earlier.
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from audit_legacy_history import Snapshot
 from supervised_api_trial import encrypt_record
 from issue_key_derivation import identity_key
