@@ -31,7 +31,7 @@ def central_probe(version, opener=None):
     opener = opener or urllib.request.build_opener(NoRedirect())
     if not re.fullmatch(r'[0-9.]+', version):
         return
-    probes = [(host, artifact) for host in ('repo.maven.apache.org', 'repo1.maven.org')
+    probes = [(host, artifact) for host in ('maven-central.storage-download.googleapis.com', 'repo.maven.apache.org', 'repo1.maven.org')
               for artifact in ('com.google.devtools.ksp.gradle.plugin', 'symbol-processing-gradle-plugin')]
     for host, artifact in probes:
         url = f'https://{host}/maven2/com/google/devtools/ksp/{artifact}/{version}/{artifact}-{version}.pom'
