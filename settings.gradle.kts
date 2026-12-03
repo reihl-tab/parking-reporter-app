@@ -2,11 +2,13 @@ pluginManagement {
     repositories {
         // KSP's marker and implementation are published on Maven Central.
         // Keep this group off Google and the Plugin Portal redirect path.
-        // Both are official Central hosts. A runner edge can return a false 404
-        // from one. The version is pinned in build.gradle.kts, but this root
+        // Google's official GCS mirror of Central goes first: CI runners hit
+        // Central 429 rate limits, and the mirror serves identical artifacts.
+        // The version is pinned in build.gradle.kts, but this root
         // Android build has no dependency-verification metadata.
         exclusiveContent {
             forRepositories(
+                maven { name = "GoogleMavenCentralMirror"; url = uri("https://maven-central.storage-download.googleapis.com/maven2") },
                 mavenCentral(),
                 maven { name = "KspCentralAlternate"; url = uri("https://repo1.maven.org/maven2") }
             )
@@ -28,6 +30,9 @@ dependencyResolutionManagement {
             filter { includeGroup("com.google.devtools.ksp") }
         }
         google()
+        // Same Google-hosted Central mirror first: shields ordinary dependency
+        // resolution from Maven Central runner rate limits.
+        maven { name = "GoogleMavenCentralMirror"; url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         mavenCentral()
         maven {
             url = uri("https://jitpack.io")
