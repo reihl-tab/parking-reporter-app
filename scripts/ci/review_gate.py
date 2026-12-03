@@ -7,6 +7,8 @@ import hashlib
 import json
 import os
 import re
+import sys
+import urllib.error
 import urllib.request
 
 CONTEXT = 'Independent review gate'
@@ -349,8 +351,14 @@ class Client:
             data=None if data is None else json.dumps(data).encode(),
             headers={'Authorization': 'Bearer ' + self.token,
                      'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json'})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.load(r)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as exc:
+            # Diagnostics only: log the failing endpoint and GitHub's message, never the token.
+            print('GitHub API error %s on %s: %s' % (exc.code, path.split('?')[0],
+                  exc.read()[:300].decode('utf-8', 'replace')), file=sys.stderr)
+            raise
 
     def pages(self, path):
         result = []
