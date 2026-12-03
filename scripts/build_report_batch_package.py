@@ -26,11 +26,13 @@ import zipfile
 from approved_report import JPEG_MAGIC, PNG_MAGIC, MAX_OUTGOING, MAX_ORIGINAL
 from approved_report_batch import LIMIT, validate_batch_package
 from live_batch_input import need
+from outgoing_photo_limits import check_bridge_limits
 
 H = lambda data: hashlib.sha256(data).hexdigest()
 
 
-def build(spec, out_path, base=Path('.'), preflight=None):
+def build(spec, out_path, base=Path('.'), preflight=None, photo_check=None):
+    photo_check = check_bridge_limits if photo_check is None else photo_check
     from approved_report_preflight import validate_reports
     preflight = validate_reports if preflight is None else preflight
     reports = []
@@ -53,6 +55,7 @@ def build(spec, out_path, base=Path('.'), preflight=None):
         for path in outgoing:
             data = (Path(base) / path).read_bytes()
             need(0 < len(data) <= MAX_OUTGOING and data.startswith(JPEG_MAGIC), 'outgoing must be an approved JPEG')
+            photo_check(data)  # bridge size, side and pixel limits, before anything is built
             outgoing_data.append(data)
         report = dict(item['report'])
         need('photos' not in report, 'photos are derived, not supplied')

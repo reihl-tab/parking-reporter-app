@@ -32,7 +32,7 @@ class PackageTests(unittest.TestCase):
 
     def make(self, spec=None):
         out = self.root / f'package-{len(list(self.root.glob("package-*")))}.zip'
-        return build.build(spec or self.spec, out, self.root, preflight=lambda reports: None)
+        return build.build(spec or self.spec, out, self.root, preflight=lambda reports: None, photo_check=lambda data: None)
 
     def test_round_trip_through_the_worker_validator(self):
         result = self.make()
@@ -165,6 +165,36 @@ class PackageTests(unittest.TestCase):
             self.make(dict(self.shared_spec(shared_outgoing=True),
                            sharedOriginals=[dict(originalSha256=hashlib.sha256(self.SHARED).hexdigest(),
                                                  cases=[0, 1])]))
+
+
+def jpeg(width, height, pad=0):
+    sof = b'\xff\xc0' + (17).to_bytes(2, 'big') + b'\x08' + height.to_bytes(2, 'big') + width.to_bytes(2, 'big') + b'\x03' + b'\x01\x11\x00\x02\x11\x01\x03\x11\x01'
+    return b'\xff\xd8' + sof + b'\xff\xda' + bytes(pad)
+
+
+class BridgePhotoLimitTests(unittest.TestCase):
+    def test_limits_match_the_bridge(self):
+        from outgoing_photo_limits import check_bridge_limits
+        self.assertEqual(check_bridge_limits(jpeg(1500, 2000)), (1500, 2000))  # 3.0M px
+        self.assertEqual(check_bridge_limits(jpeg(2000, 2000)), (2000, 2000))  # exactly 4.0M px
+        for bad in (jpeg(1920, 2560),            # 4.9M px: the real failure of 2026-12-03
+                    jpeg(2561, 100),             # side over 2560
+                    jpeg(1000, 1000, pad=1100000),  # over 1.1 MB
+                    b'\xff\xd8junk', b'GIF89a'):
+            with self.assertRaises(ValueError):
+                check_bridge_limits(bad)
+
+    def test_builder_refuses_oversize_photo_by_default(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'o.jpg').write_bytes(b'\xff\xd8original')
+            (root / 'p.jpg').write_bytes(jpeg(1920, 2560))
+            spec = dict(cases=[dict(report=dict(reportId='big', text='Synthetic.', subjectCode='1280', streetCode='',
+                streetName='', houseNumber='', locationDescription='Synthetic', coordinateX=220001, coordinateY=630000),
+                originals=['o.jpg'], outgoing=['p.jpg'])])
+            with self.assertRaises(ValueError):
+                build.build(spec, root / 'out.zip', root, preflight=lambda reports: None)
+            self.assertFalse((root / 'out.zip').exists())
 
 
 if __name__ == '__main__': unittest.main()
