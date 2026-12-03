@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Warm pinned Gradle plugins before tests; only exact KSP resolution may retry."""
+"""Warm pinned Gradle plugins before tests; only exact KSP resolution may retry.
+
+Maven Central rate limits (HTTP 429) on shared runners last minutes, so the bounded
+backoff spans about four minutes in total instead of 40 seconds. No new host or repository."""
 import re
 import http.client
 import subprocess
@@ -51,14 +54,16 @@ def warm(run=subprocess.run, pause=time.sleep, probe=central_probe):
     if not match:
         print('Pinned KSP declaration not recognized; no resolution retry.', flush=True)
         return 2
-    for attempt in range(3):
+    waits = (10, 30, 60, 120)
+    last = len(waits)
+    for attempt in range(last + 1):
         # `help` configures projects/plugins, but does not compile or run tests.
         # Gradle caches missing artifacts. A later invocation must recheck those
         # entries instead of returning the same negative-cache hit immediately.
         command = ['sh', 'gradlew', '--no-daemon']
         if attempt:
             command.append('--refresh-dependencies')
-        if attempt == 2:
+        if attempt == last:
             # Public, secret-free preflight only. Expose Gradle's failing URL/status
             # on terminal resolution failure instead of guessing another mirror.
             command.append('--info')
@@ -69,12 +74,12 @@ def warm(run=subprocess.run, pause=time.sleep, probe=central_probe):
         if result.returncode == 0:
             return 0
         exact_ksp = retryable(result.stdout, match.group(1))
-        if attempt == 2 or not exact_ksp:
+        if attempt == last or not exact_ksp:
             if exact_ksp:
                 probe(match.group(1))
             return result.returncode
-        wait = (10, 30)[attempt]
-        print(f'Pinned KSP resolution failed before tasks; retry {attempt + 2}/3 after {wait}s. No test retry.', flush=True)
+        wait = waits[attempt]
+        print(f'Pinned KSP resolution failed before tasks; retry {attempt + 2}/{last + 1} after {wait}s. No test retry.', flush=True)
         pause(wait)
     return 1
 
