@@ -72,6 +72,11 @@ def assert_read_day(now=None, env=None):
         raise ReadFailure('DAY_SCOPE', 'current-day invocation scope refused') from None
 
 MAX_HISTORY_DAYS = 90
+# Upper bound: the GetContactCases API documents only the `from` lower bound, and
+# no upper-bound contract is verified, so none is sent. A response may therefore
+# hold records newer than the window (for example future-dated ones). They are
+# fetched in memory only; on_authorized_day drops everything after `day` locally
+# before anything is staged, written or encrypted.
 
 def history_start(day, env=None):
     """Optional READ_FROM: first Jerusalem day of a bounded history window ending on `day` (today)."""

@@ -49,6 +49,13 @@ class ReadOnly(unittest.TestCase):
             self.assertEqual(x.calls,[],bad)
         ok=self.read(dict(self.env,READ_FROM='2026-08-25'),self.fake([]))
         self.assertEqual(ok['from'],'2026-08-25')
+    def test_future_dated_records_are_dropped_locally_and_never_staged(self):
+        env=dict(self.env,READ_FROM='2026-11-20')
+        got=self.read(env,self.fake([dict(createdon='2026-11-24T00:00:01+02:00',m='future'),dict(createdon='2027-01-01T10:00:00+02:00',m='far'),dict(createdon='2026-11-21T10:00:00+02:00',m='ok')]))
+        self.assertEqual([c['m'] for c in got['day_records']],['ok']);self.assertEqual(got['excluded_records'],2)
+    def test_result_keeps_existing_keys_and_only_adds_from(self):
+        got=self.read(self.env,self.fake([]))
+        self.assertEqual(set(got),{'date','from','day_records','total_records','excluded_records'})
     def test_no_read_from_keeps_single_day(self):
         self.assertEqual(self.read(self.env,self.fake([]))['from'],'2026-11-23')
     def test_missing_wrong_future_past_and_overlong_scope_refuse_before_login(self):
