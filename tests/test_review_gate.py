@@ -1,7 +1,11 @@
 import copy
 import importlib.util
+import io
+import json
 from pathlib import Path
 import unittest
+import urllib.error
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('review_gate', Path(__file__).resolve().parents[1] / 'scripts/ci/review_gate.py')
 gate = importlib.util.module_from_spec(spec)
@@ -18,6 +22,65 @@ def review(**changes):
              state='COMMENTED', body='**Verdict: PASS** (minors only).')
     r.update(changes)
     return r
+
+
+def gql_review(inline=(), **changes):
+    r = {'databaseId': 1, 'body': '**Verdict: PASS** (minors only).', 'state': 'COMMENTED',
+         'author': {'login': 'reihl', '__typename': 'User'}, 'commit': {'oid': HEAD},
+         'comments': {'pageInfo': {'hasNextPage': False}, 'nodes': list(inline)}}
+    r.update(changes)
+    return r
+
+
+def gql_inline(**changes):
+    c = {'databaseId': 99, 'body': 'Add test', 'path': 'synthetic.py', 'line': 1,
+         'originalLine': 1, 'commit': {'oid': HEAD}}
+    c.update(changes)
+    return c
+
+
+def gql_comment(**changes):
+    c = {'databaseId': 200, 'body': '', 'author': {'login': 'reihlinstinct', '__typename': 'User'}}
+    c.update(changes)
+    return c
+
+
+def gql_node(reviews=(), comments=(), contexts=(), head=HEAD):
+    return {'number': 123, 'headRefOid': head,
+            'author': {'login': 'reihlinstinct', '__typename': 'User'},
+            'headRef': {'target': {'status': {'contexts': list(contexts)}}},
+            'reviews': {'pageInfo': {'hasPreviousPage': False}, 'nodes': list(reviews)},
+            'comments': {'pageInfo': {'hasPreviousPage': False}, 'nodes': list(comments)}}
+
+
+def green_contexts(reason='A qualifying review exists (any head, any verdict)'):
+    return [{'context': c, 'state': 'SUCCESS', 'description': reason,
+             'createdAt': '2026-01-01T00:00:00Z'}
+            for c in ('Qualified review completed', 'Review findings disposition', gate.CONTEXT)]
+
+
+class MockClient:
+    """update() reads PR data only from the batched snapshots; lazy REST reads are
+    limited to decision-record issues and compares, which tests must allow explicitly."""
+    def __init__(self, issues=None):
+        self.statuses = []
+        self.issues = issues or {}
+
+    def api(self, path, data=None):
+        if path.startswith('/issues/'):
+            number = int(path.split('/issues/')[1])
+            if number not in self.issues:
+                raise AssertionError('unexpected issue read ' + path)
+            return copy.deepcopy(self.issues[number])
+        raise AssertionError('unexpected REST read ' + path)
+
+    def status(self, head, state, description, context=gate.CONTEXT):
+        self.statuses.append((head, state))
+
+
+def run_update(client, first, second=None):
+    second = second if second is not None else copy.deepcopy(first)
+    return gate.update(client, gate.shape_node(first), gate.shape_node(second))
 
 
 class ReviewGateTest(unittest.TestCase):
@@ -148,20 +211,104 @@ class ReviewGateTest(unittest.TestCase):
                 result[field] = original
 
     def test_writer_always_uses_current_head_not_event_sha(self):
-        client = Fake()
-        gate.update(client, 123)
-        self.assertEqual(client.statuses, [(HEAD, 'pending')] * 3 + [(HEAD, 'success')] * 3)
+        client = MockClient()
+        run_update(client, gql_node(reviews=[gql_review()]))
+        self.assertEqual(client.statuses, [(HEAD, 'success')] * 3)
         # Relaxed gate: any qualifying review passes, with or without a coordinator decision.
 
+    def test_rate_limit_retry_honors_retry_after_and_succeeds(self):
+        class Resp:
+            def __init__(self, payload): self.payload = payload
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return self.payload
+        body = json.dumps({'message': 'API rate limit exceeded for installation'}).encode()
+        calls, sleeps = [], []
+        def fake_urlopen(req, timeout=0):
+            calls.append(req.full_url)
+            if len(calls) == 1:
+                raise urllib.error.HTTPError(req.full_url, 403, 'Forbidden', {'Retry-After': '7'}, io.BytesIO(body))
+            return Resp(json.dumps({'ok': True}).encode())
+        client = gate.Client('owner/repo', 'synthetic-token')
+        with patch.object(gate.urllib.request, 'urlopen', fake_urlopen), patch.object(gate.time, 'sleep', sleeps.append):
+            result = client.api('/pulls')
+        self.assertEqual({'ok': True}, result)
+        self.assertEqual([7], sleeps)
+        self.assertEqual(2, len(calls))
+
+    def test_graphql_rate_limited_errors_retry_then_fail_closed(self):
+        class Resp:
+            def __init__(self, payload): self.payload = payload
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return self.payload
+        attempts, sleeps = [], []
+        def fake_urlopen(req, timeout=0):
+            attempts.append(1)
+            if len(attempts) == 1:
+                return Resp(json.dumps({'errors': [{'type': 'RATE_LIMITED'}]}).encode())
+            return Resp(json.dumps({'data': {'ok': 1}}).encode())
+        client = gate.Client('owner/repo', 'synthetic-token')
+        with patch.object(gate.urllib.request, 'urlopen', fake_urlopen), patch.object(gate.time, 'sleep', sleeps.append):
+            self.assertEqual({'ok': 1}, client.graphql('query {}', {}))
+        self.assertEqual([gate.Client.RETRY_DELAYS[0]], sleeps)
+        self.assertEqual(2, len(attempts))
+
+    def test_non_rate_limit_403_never_sleeps_or_retries(self):
+        calls, sleeps = [], []
+        def fake_urlopen(req, timeout=0):
+            calls.append(1)
+            raise urllib.error.HTTPError(req.full_url, 403, 'Forbidden', {}, io.BytesIO(b'Resource not accessible'))
+        client = gate.Client('owner/repo', 'synthetic-token')
+        with patch.object(gate.urllib.request, 'urlopen', fake_urlopen), patch.object(gate.time, 'sleep', sleeps.append):
+            with self.assertRaises(urllib.error.HTTPError):
+                client.api('/pulls')
+        self.assertEqual(1, len(calls))
+        self.assertEqual([], sleeps)
+
+    def test_sweep_refuses_silently_truncated_review_or_comment_evidence(self):
+        class SweepClient:
+            owner, name = 'o', 'n'
+            def __init__(self, node):
+                self.node = node
+            def graphql(self, query, variables):
+                return {'repository': {'pullRequests': {
+                    'pageInfo': {'hasNextPage': False, 'endCursor': None}, 'nodes': [self.node]}}}
+        for label, mutate in (
+                ('reviews', lambda n: n['reviews']['pageInfo'].update(hasPreviousPage=True)),
+                ('comments', lambda n: n['comments']['pageInfo'].update(hasPreviousPage=True)),
+                ('inline', lambda n: n['reviews']['nodes'][0]['comments']['pageInfo'].update(hasNextPage=True))):
+            with self.subTest(connection=label):
+                node = gql_node(reviews=[gql_review(inline=[gql_inline()])])
+                node['reviews']['nodes'][0]['comments']['pageInfo'] = {'hasNextPage': False}
+                mutate(node)
+                with self.assertRaisesRegex(RuntimeError, 'bounded GraphQL read budget'):
+                    gate.sweep(SweepClient(node))
+
+    def test_pending_pre_write_when_a_green_head_turns_red(self):
+        client = MockClient()
+        run_update(client, gql_node(contexts=green_contexts()))  # no reviews: verdict fails
+        self.assertEqual(client.statuses, [(HEAD, 'pending')] * 3 + [(HEAD, 'failure')] * 3)
+
+    def test_no_status_writes_when_published_verdict_matches(self):
+        client = MockClient()
+        run_update(client, gql_node(reviews=[gql_review()], contexts=green_contexts()))
+        self.assertEqual(client.statuses, [])
+
     def test_push_during_evaluation_cannot_green_old_or_new_head(self):
-        client = Fake(move=True)
-        gate.update(client, 123)
+        client = MockClient()
+        first = gql_node(reviews=[gql_review()])
+        second = gql_node(reviews=[gql_review()], head='b' * 40)
+        run_update(client, first, second)
+        self.assertTrue(client.statuses)
         self.assertNotIn((HEAD, 'success'), client.statuses)
         self.assertTrue(all(h == HEAD for h, _ in client.statuses))
 
     def test_dismissal_during_read_revokes_success(self):
-        client = Fake(dismiss=True)
-        gate.update(client, 123)
+        client = MockClient()
+        first = gql_node(reviews=[gql_review()])
+        second = gql_node(reviews=[gql_review(state='DISMISSED')])
+        run_update(client, first, second)
         self.assertEqual(client.statuses[-1], (HEAD, 'failure'))
 
     def test_canonical_source_renderer_detects_any_allowlist_drift(self):
@@ -297,68 +444,22 @@ class DispositionRevocationRegression(IssueLinkedReviewTest):
         self.assertFalse(self.result())
 
     def test_live_snapshot_101_distinct_issues_refuses_before_issue_reads(self):
-        outer = self
-        record = dict(head=HEAD, reviews=[dict(review_id=outer.r['id'], findings=[dict(issue=n) for n in range(1,102)])])
-        class Client:
-            statuses = []
-            def status(self, head, state, reason, context=gate.CONTEXT): self.statuses.append((head, state))
-            def api(self, path):
-                if path.startswith('/issues/'): raise AssertionError('No fetch above ceiling')
-                return dict(state='open', user={'login': 'reihlinstinct'}, base={'ref': 'main'}, head={'sha': HEAD})
-            def pages(self, path):
-                if path.endswith('/reviews'): return [outer.r]
-                if path == '/pulls/123/comments': return outer.inline
-                return [dict(id=200, user=dict(login='reihlinstinct'),
-                    body=gate.DECISION_PREFIX + outer.json.dumps(record))]
-        client = Client()
+        record = dict(head=HEAD, reviews=[dict(review_id=1, findings=[dict(issue=n) for n in range(1, 102)])])
+        attests = [gql_comment(body=gate.DECISION_PREFIX + self.json.dumps(record))]
+        node = gql_node(reviews=[gql_review(state='CHANGES_REQUESTED', body='One nonmaterial test gap',
+                                            inline=[gql_inline()])], comments=attests)
+        client = MockClient()
         with self.assertRaisesRegex(RuntimeError, 'bounded read budget'):
-            gate.update(client, 123)
+            run_update(client, node)
         self.assertEqual(client.statuses[-1], (HEAD, 'failure'))
 
 
 class DispositionLiveSnapshotTest(IssueLinkedReviewTest):
-    def test_live_mapping_reads_actual_issue_and_revokes_changed_fix(self):
-        outer = self
-        class Client:
-            def __init__(self, mutate=False):
-                self.statuses = []; self.issue_reads = 0; self.mutate = mutate
-            def status(self, head, state, reason, context=gate.CONTEXT): self.statuses.append((head, state))
-            def api(self, path):
-                if path == '/issues/42':
-                    self.issue_reads += 1
-                    issue = copy.deepcopy(outer.issues[42])
-                    if self.mutate and self.issue_reads > 1: issue['body'] = 'Changed fix'
-                    return issue
-                return dict(state='open', user={'login': 'reihlinstinct'}, base={'ref': 'main'}, head={'sha': HEAD})
-            def pages(self, path):
-                if path.endswith('/reviews'): return [outer.r]
-                if path == '/pulls/123/comments': return outer.inline
-                return [dict(id=200, user=dict(login='reihlinstinct', type='User'),
-                    body=gate.DISPOSITION_PREFIX + outer.json.dumps(outer.record))]
-        from unittest.mock import patch
-        with patch.dict('os.environ', GITHUB_REPOSITORY=self.repo):
-            stable = Client(); gate.update(stable, 123)
-            self.assertEqual(stable.issue_reads, 0)
-            self.assertEqual(stable.statuses[-1], (HEAD, 'success'))
-            # Relaxed gate: dispositions are no longer required, so a changed fix issue is irrelevant.
-            changed = Client(mutate=True); gate.update(changed, 123)
-            self.assertEqual(changed.statuses[-1], (HEAD, 'success'))
+    def test_relaxed_gate_passes_without_any_decision_evidence_reads(self):
+        client = MockClient()  # any lazy /issues/ or /compare/ REST read raises
+        node = gql_node(reviews=[gql_review(state='CHANGES_REQUESTED', body='One nonmaterial test gap',
+                                            inline=[gql_inline()])])
+        run_update(client, node)
+        self.assertEqual(client.statuses[-1], (HEAD, 'success'))
+        # Relaxed gate: dispositions are no longer required, so no lazy REST reads happen.
 
-
-class Fake:
-    def __init__(self, move=False, dismiss=False):
-        self.move, self.dismiss = move, dismiss
-        self.reads = 0
-        self.review_reads = 0
-        self.statuses = []
-
-    def api(self, path):
-        self.reads += 1
-        return {'state': 'open', 'user': {'login': 'reihlinstinct'}, 'base': {'ref': 'main'}, 'head': {'sha': 'b' * 40 if self.move and self.reads > 1 else HEAD}}
-
-    def pages(self, path):
-        self.review_reads += 1
-        return [review(state='DISMISSED' if self.dismiss and self.review_reads > 1 else 'COMMENTED')]
-
-    def status(self, head, state, description, context=gate.CONTEXT):
-        self.statuses.append((head, state))

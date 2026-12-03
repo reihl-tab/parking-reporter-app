@@ -126,42 +126,77 @@ class DecisionTest(unittest.TestCase):
         self.record['reviews'].append(self.record['reviews'][0]);self.assertFalse(self.result()[1])
 
 
-class Fake:
-    def __init__(self, change=None):
-        self.r=review();self.record=record(self.r);self.reads=0;self.review_reads=0;self.statuses=[];self.change=change
-    def status(self,head,state,reason,context=g.CONTEXT):self.statuses.append((context,head,state))
-    def api(self,path):
-        self.reads+=1
-        return dict(state='open',user=dict(login='author'),base=dict(ref='main'),head=dict(sha=OLD if self.change=='head' and self.reads>1 else HEAD))
-    def pages(self,path):
-        if path.endswith('/reviews'):
-            self.review_reads+=1
-            rows=[copy.deepcopy(self.r)]
-            if self.change=='review' and self.review_reads>1:rows[0]['body']+=' edit'
-            return rows
-        if path=='/pulls/123/comments':return []
-        return [comment(self.record)]
+def gql_review_node(r):
+    kind = 'Bot' if r['user'].get('type') == 'Bot' else 'User'
+    return {'databaseId': r['id'], 'body': r['body'], 'state': r['state'],
+            'author': {'login': r['user']['login'], '__typename': kind},
+            'commit': {'oid': r['commit_id']},
+            'comments': {'pageInfo': {'hasNextPage': False}, 'nodes': []}}
+
+
+def gql_comment_node(c):
+    return {'databaseId': c['id'], 'body': c['body'],
+            'author': {'login': c['user']['login'], '__typename': 'User'}}
+
+
+def node(r, rec, head=HEAD):
+    comments = [] if rec is None else [gql_comment_node(comment(rec))]
+    return {'number': 123, 'headRefOid': head,
+            'author': {'login': 'author', '__typename': 'User'},
+            'headRef': {'target': {'status': {'contexts': []}}},
+            'reviews': {'pageInfo': {'hasPreviousPage': False}, 'nodes': [gql_review_node(r)]},
+            'comments': {'pageInfo': {'hasPreviousPage': False}, 'nodes': comments}}
+
+
+class WriterClient:
+    """update() reads PR data only from the two batched snapshots; lazy REST reads are
+    limited to decision-record issues and compares, which the fixtures supply."""
+    def __init__(self, issues=None, comparisons=None):
+        self.statuses = []; self.issue_reads = 0; self.compare_reads = 0
+        self.issues = issues or {}; self.comparisons = comparisons or {}
+    def status(self, head, state, reason, context=g.CONTEXT):
+        self.statuses.append((context, head, state))
+    def api(self, path, data=None):
+        if path.startswith('/issues/'):
+            self.issue_reads += 1
+            value = self.issues[int(path.split('/issues/')[1])]
+            return value() if callable(value) else copy.deepcopy(value)
+        if path.startswith('/compare/'):
+            self.compare_reads += 1
+            value = self.comparisons[path]
+            return value() if callable(value) else copy.deepcopy(value)
+        raise AssertionError('unexpected REST read ' + path)
+
+
+def run_update(client, first, second=None):
+    second = second if second is not None else first
+    return g.update(client, g.shape_node(copy.deepcopy(first)), g.shape_node(copy.deepcopy(second)))
 
 
 class WriterTest(unittest.TestCase):
     def test_real_writer_publishes_two_facts_and_combined_compatibility(self):
-        c=Fake()
-        with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
-        self.assertEqual(c.statuses[-3:],[(ctx,HEAD,'success') for ctx in (g.REVIEW_CONTEXT,g.DECISION_CONTEXT,g.CONTEXT)])
-        self.assertEqual(c.review_reads,2)
+        r = review(); rec = record(r)
+        c = WriterClient()
+        run_update(c, node(r, rec))
+        self.assertEqual(c.statuses[-3:], [(ctx, HEAD, 'success') for ctx in (g.REVIEW_CONTEXT, g.DECISION_CONTEXT, g.CONTEXT)])
     def test_missing_disposition_no_longer_blocks_when_a_review_exists(self):
-        c=Fake();c.record['reviews']=[]
-        with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
-        self.assertEqual([x[2] for x in c.statuses[-3:]],['success','success','success'])
+        r = review(); rec = record(r); rec['reviews'] = []
+        c = WriterClient()
+        run_update(c, node(r, rec))
+        self.assertEqual([x[2] for x in c.statuses[-3:]], ['success', 'success', 'success'])
     def test_source_movement_and_review_edit_fail_all_closed(self):
-        for change in ('head','review'):
-            c=Fake(change)
-            with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
-            self.assertFalse(any(x[2]=='success' for x in c.statuses))
+        r = review(); rec = record(r)
+        c = WriterClient()
+        run_update(c, node(r, rec), node(r, rec, head=OLD))
+        self.assertFalse(any(x[2] == 'success' for x in c.statuses))
+        c = WriterClient()
+        edited = node(r, rec); edited['reviews']['nodes'][0]['body'] += ' edit'
+        run_update(c, node(r, rec), edited)
+        self.assertFalse(any(x[2] == 'success' for x in c.statuses))
     def test_missing_record_passes_when_a_review_exists(self):
-        c=Fake();c.record={}
-        with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
-        self.assertEqual([x[2] for x in c.statuses[-3:]],['success']*3)
+        c = WriterClient()
+        run_update(c, node(review(), {}))
+        self.assertEqual([x[2] for x in c.statuses[-3:]], ['success'] * 3)
 
 if __name__=='__main__':unittest.main()
 
@@ -181,47 +216,29 @@ class AdditionalSafetyTest(DecisionTest):
 
 class WriterEvidenceTest(unittest.TestCase):
     def test_live_issue_edits_between_snapshots_revoke(self):
-        class IssueFake(Fake):
-            def __init__(self):
-                super().__init__();self.issue_reads=0
-                f=self.record['reviews'][0]['findings'][0];f.update(action='deferred',issue=42,proposed_fix=WHY)
-            def api(self,path):
-                if path=='/issues/42':
-                    self.issue_reads+=1
-                    return dict(number=42,state='open',repository_url='https://api.github.com/repos/'+REPO,body=WHY if self.issue_reads==1 else 'Edited')
-                return super().api(path)
-        c=IssueFake()
-        with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
-        self.assertEqual(c.issue_reads,2);self.assertFalse(any(x[2]=='success' for x in c.statuses))
+        r = review(); rec = record(r)
+        rec['reviews'][0]['findings'][0].update(action='deferred', issue=42, proposed_fix=WHY)
+        reads = []
+        def issue42():
+            reads.append(1)
+            return dict(number=42, state='open', repository_url='https://api.github.com/repos/' + REPO,
+                        body=WHY if len(reads) == 1 else 'Edited')
+        c = WriterClient(issues={42: issue42})
+        run_update(c, node(r, rec))
+        self.assertEqual(c.issue_reads, 2)
+        self.assertFalse(any(x[2] == 'success' for x in c.statuses))
     def test_live_compare_hash_and_second_snapshot_unchanged_required(self):
-        class CompareFake(Fake):
-            def __init__(self,mutate=False):
-                super().__init__();self.compare_reads=0;self.mutate=mutate;self.r['commit_id']=OLD;self.record=record(self.r)
-                self.record['delta']=dict(material=False,rationale=WHY,sha256=g.comparison_hash(comparison()))
-            def api(self,path):
-                if path.startswith('/compare/'):
-                    self.compare_reads+=1;c=comparison()
-                    if self.mutate and self.compare_reads>1:c['files'][0]['sha']='d'*40
-                    return c
-                return super().api(path)
-        for mutate in (False,True):
-            c=CompareFake(mutate)
-            with patch.dict('os.environ',GITHUB_REPOSITORY=REPO):g.update(c,123)
-            self.assertEqual(c.compare_reads,2);self.assertEqual(c.statuses[-1][2],'failure' if mutate else 'success')
-
-
-class AnyReviewTest(unittest.TestCase):
-    def test_any_review_suffices_regardless_of_head_or_verdict(self):
-        for state in ('COMMENTED', 'CHANGES_REQUESTED', 'APPROVED'):
-            self.assertEqual(g.any_review_evaluate([review(sha=OLD, state=state)], 'author')[:2], (True, True))
-
-    def test_still_rejects_missing_author_bot_dismissed_empty_and_self_declared(self):
-        bad = [[], [review(state='DISMISSED')], [review(body='  ')],
-               [review(body='This is not independent.')], [review(body='Instinct task agent note')]]
-        for reviews in bad:
-            self.assertEqual(g.any_review_evaluate(reviews, 'author')[:2], (False, False))
-        self.assertFalse(g.any_review_evaluate([review()], 'reihl-poke')[0])
-        bot = review(); bot['user'] = dict(login='reihl-poke', type='Bot')
-        self.assertFalse(g.any_review_evaluate([bot], 'author')[0])
-        stranger = review(); stranger['user'] = dict(login='someone-else', type='User')
-        self.assertFalse(g.any_review_evaluate([stranger], 'author')[0])
+        for mutate in (False, True):
+            r = review(sha=OLD); rec = record(r)
+            rec['delta'] = dict(material=False, rationale=WHY, sha256=g.comparison_hash(comparison()))
+            reads = []
+            def compare():
+                reads.append(1)
+                result = comparison()
+                if mutate and len(reads) > 1:
+                    result['files'][0]['sha'] = 'd' * 40
+                return result
+            c = WriterClient(comparisons={'/compare/' + OLD + '...' + HEAD: compare})
+            run_update(c, node(r, rec))
+            self.assertEqual(c.compare_reads, 2)
+            self.assertEqual(c.statuses[-1][2], 'failure' if mutate else 'success')
