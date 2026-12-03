@@ -42,6 +42,34 @@ class SourceTest(unittest.TestCase):
                     ('BATCH_CONFIRM','FILE_ONE_APPROVED_CASE'),('TRIAL_OTHER_WRITERS_FENCED','NO')]:
             with self.assertRaises(ValueError):self.guard({k:v})
 
+
+    def release_guard(self,changes=None,checks=None,head=None,total=None):
+        rows=self.checks if checks is None else checks
+        def read(path,env):
+            if path.startswith('/git/ref/heads/'):return {'object':{'sha':head or 'a'*40}}
+            return dict(total_count=len(rows) if total is None else total,check_runs=rows)
+        original=w.pin_release_inputs
+        with patch.object(w,'pin_release_inputs',side_effect=lambda e:original(e,self.now)):
+            env=dict(self.env,BATCH_CONFIRM=w.RELEASE_CONFIRM,RELEASE_CLAIM_SHA256='d'*64)
+            env.update(changes or {})
+            w.release_source_guard(env,read)
+
+    def test_release_route_new_owner_dispatch_exact_green_source(self):self.release_guard()
+
+    def test_release_route_refuses_wrong_actor_attempt_expiry_and_confirm(self):
+        for k,v in [('GITHUB_ACTOR_ID','other'),('GITHUB_TRIGGERING_ACTOR','other'),
+                    ('GITHUB_RUN_ATTEMPT','2'),('GITHUB_EVENT_NAME','pull_request'),
+                    ('BATCH_CONFIRM','FILE_APPROVED_BATCH_ONCE'),
+                    ('SUBMISSION_EXPIRES_AT',self.now.isoformat()),
+                    ('SUBMISSION_EXPIRES_AT',(self.now+timedelta(hours=7)).isoformat()),
+                    ('RELEASE_CLAIM_SHA256','wrong'),('RELEASE_CLAIM_SHA256','')]:
+            with self.assertRaises(ValueError):self.release_guard({k:v})
+
+    def test_release_route_keeps_filing_ref_and_source_pins(self):
+        self.release_guard({'GITHUB_REF':'refs/heads/submission/stable-main-20261205'})
+        for k,v in [('GITHUB_REF','refs/heads/feature'),('GITHUB_SHA','b'*40)]:
+            with self.assertRaises(ValueError):self.release_guard({k:v})
+
     def test_expiry_mutable_ref_path_and_digest_refused(self):
         for k,v in [('SUBMISSION_EXPIRES_AT',self.now.isoformat()),
                     ('SUBMISSION_EXPIRES_AT',(self.now+timedelta(hours=7)).isoformat()),

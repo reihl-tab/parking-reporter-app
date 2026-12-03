@@ -71,6 +71,44 @@ class HistoryTest(unittest.TestCase):
             self.write(path,raw)
             with self.assertRaises(ValueError):self.scan()
 
+
+    @unittest.skipUnless(importlib.util.find_spec('cryptography'), 'crypto coverage runs in pinned Python smoke environment')
+    def test_released_claim_lifts_exactly_its_own_hold(self):
+        identity=self.trials[0]['originalSha256']
+        release=dict(schemaVersion=1,kind='claim-release',claimSha256=identity,runId='synthetic-run')
+        self.write('api-trials/'+identity+'.aesgcm',b'opaque')
+        self.write('api-trials/'+identity+'.release.aesgcm',encrypt_record(release,self.password))
+        result=self.scan();self.assertGreater(result['checkedObjects'],0)
+
+    def test_held_but_not_released_claim_still_refuses(self):
+        identity=self.trials[0]['originalSha256']
+        self.write('api-trials/'+identity+'.aesgcm',b'opaque')
+        with self.assertRaises(ValueError):self.scan()
+
+    @unittest.skipUnless(importlib.util.find_spec('cryptography'), 'crypto coverage runs in pinned Python smoke environment')
+    def test_release_for_another_claim_leaves_this_hold(self):
+        identity=self.trials[0]['originalSha256']
+        other='d'*64
+        release=dict(schemaVersion=1,kind='claim-release',claimSha256=other,runId='synthetic-run')
+        self.write('api-trials/'+identity+'.aesgcm',b'opaque')
+        self.write('api-trials/'+other+'.release.aesgcm',encrypt_record(release,self.password))
+        with self.assertRaises(ValueError):self.scan()
+
+    @unittest.skipUnless(importlib.util.find_spec('cryptography'), 'crypto coverage runs in pinned Python smoke environment')
+    def test_malformed_or_mismatched_release_refuses(self):
+        identity=self.trials[0]['originalSha256']
+        good=dict(schemaVersion=1,kind='claim-release',claimSha256=identity,runId='synthetic-run')
+        cases=[('api-trials/zz.release.aesgcm',b'opaque'),
+               ('api-trials/'+identity+'.release.aesgcm',b'corrupt'),
+               ('api-trials/'+identity+'.release.aesgcm',encrypt_record(dict(good,kind='claim-hold'),self.password)),
+               ('api-trials/'+identity+'.release.aesgcm',encrypt_record(dict(good,claimSha256='e'*64),self.password)),
+               ('api-trials/'+identity+'.release.aesgcm',encrypt_record(dict(good,extra=1),self.password)),
+               ('api-trials/'+identity+'.release.aesgcm',encrypt_record(dict(good,runId=''),self.password))]
+        for path,raw in cases:
+            self.write(path,raw)
+            with self.assertRaises(ValueError):self.scan()
+            (self.root/path).unlink()
+
     def test_missing_ledger_never_means_empty(self):
         (self.root/'ledger.json').unlink()
         with self.assertRaises(ValueError):self.scan()
