@@ -109,8 +109,6 @@ def instrumentation_problems(path, finished):
                 expected = max(expected, int(line.split('=', 1)[1]))
             except ValueError:
                 pass
-        elif line.startswith('INSTRUMENTATION_STATUS: class='):
-            pass
         elif line.startswith('INSTRUMENTATION_ABORTED:'):
             crash.append(line.strip())
         elif line.startswith('INSTRUMENTATION_RESULT: shortMsg=') or line.startswith('INSTRUMENTATION_RESULT: longMsg='):
