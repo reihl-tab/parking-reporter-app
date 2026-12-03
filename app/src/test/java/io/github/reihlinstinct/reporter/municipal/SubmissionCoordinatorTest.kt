@@ -113,7 +113,7 @@ class SubmissionCoordinatorTest {
         val shown = readyDraft().edit(text = text)
         val outcome = coordinator(client).submitOriginalForWorkflow(shown, profile, jpegFile())
         assertTrue(outcome is SubmissionCoordinator.Outcome.Submitted)
-        assertEquals(PassportSubmission.idForPayload(profile), client.seenContact?.get("ContactIdNumber"))
+        assertEquals(PassportSubmission.COMPATIBILITY_ID, client.seenContact?.get("ContactIdNumber"))
         assertEquals(text, client.seenReport?.get("CaseDescription"))
         assertTrue(text.contains("xxxxxORT"))
         assertTrue(!text.contains(profile.passportNumber))

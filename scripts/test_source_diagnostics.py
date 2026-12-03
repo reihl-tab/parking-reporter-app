@@ -68,7 +68,7 @@ class GuardTests(unittest.TestCase):
     def test_main_moving_while_waiting_refuses(self):
         self.move_main_at = 1
         with self.assertRaises(InvalidBatch) as caught: self.run_guard([self.pending(), self.green], 90)
-        self.assertEqual(d.reason(caught.exception), 'reason=BATCH_SOURCE_IS_NOT_EXACT_CURRENT_MAIN')
+        self.assertEqual(d.reason(caught.exception), 'reason=BATCH_SOURCE_IS_NOT_THE_EXACT_CURRENT_FILING_BRANCH_HEAD')
         self.assertEqual(len(self.sleeps), 1)
 
     def test_expiry_while_waiting_refuses(self):

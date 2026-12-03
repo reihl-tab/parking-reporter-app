@@ -8,7 +8,21 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ### Build
 - Compile against Android API 37.1 for Compose BOM 2026.11.01. Runtime target/minimum remain API 37/26; device acceptance is checked separately.
+## [0.60.1] - 2026-12-03
 
+### Fixes
+
+- fix: preserve safe batch failure phase and fetch status (#890) (5b3026a)
+
+### Other changes
+
+- Merge pull request #891 from reihlinstinct/preserve-batch-failure-phase (8850989)
+- Merge pull request #986 from reihlinstinct/revert957 (d9885e1)
+- Revert "Merge pull request #957 from reihlinstinct/feat/passport-derived-id-20261130" (6f87ccb)
+- Merge main into closed batch failure phase: keep both the phase-based failure token and main's stage tokens (9ab4da7)
+- Merge pull request #973 from reihlinstinct/bump-caller-pin-a8f80859 (6b95dda)
+- ci: bump gemini-review caller pin to a8f808593101 (1eb4a71)
+- Merge qualified main into closed batch diagnostics (2c67f13)
 ## [0.60.0] - 2026-12-01
 
 ### Features

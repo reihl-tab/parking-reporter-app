@@ -30,6 +30,50 @@ def decrypt_claim(blob, password):
     return AESGCM(key).decrypt(data[16:28],data[28:],b'api-trial-record-v1')
 
 
+RELEASE_SUFFIX = '.release.aesgcm'
+RELEASE_KEYS = {'schemaVersion', 'kind', 'claimSha256', 'runId'}
+
+
+def release_identity(path):
+    """The claim identity a release path names, or None for non-release paths."""
+    if path.startswith('api-trials/') and path.endswith(RELEASE_SUFFIX):
+        return path[len('api-trials/'):-len(RELEASE_SUFFIX)]
+    return None
+
+
+def collect_releases(snapshots, password):
+    """Valid owner release records lift exactly their own claim's hold.
+
+    A release is an authenticated encrypted marker at api-trials/<sha>.release.aesgcm
+    naming that same claim identity. Malformed or mismatched releases fail closed.
+    Release contents are never alias-indexed: the record names the released claim,
+    so indexing it would re-hold the identity it lifts.
+    """
+    released = set()
+    for snapshot in snapshots:
+        for path, (mode, kind, oid, size) in snapshot.entries.items():
+            identity = release_identity(path)
+            if identity is None:
+                continue
+            need(HEX.fullmatch(identity), 'private release identity refused')
+            need(mode in ('100644', '100755') and kind == 'blob', 'historical source is not regular')
+            need(type(size) is int and 0 <= size <= MAX_RECORD, 'historical object size refused')
+            raw = snapshot.read(path, MAX_RECORD)
+            try:
+                value = json.loads(decrypt_claim(raw, password),
+                                   object_pairs_hook=no_duplicates,
+                                   parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+            except (ValueError, UnicodeError, RecursionError):
+                raise ValueError('historical document unavailable or conflicting; reconcile without replay') from None
+            need(isinstance(value, dict) and set(value) == RELEASE_KEYS and
+                 value['schemaVersion'] == 1 and value['kind'] == 'claim-release' and
+                 value['claimSha256'] == identity and
+                 isinstance(value['runId'], str) and bool(value['runId'].strip()),
+                 'private release record refused')
+            released.add(identity)
+    return released
+
+
 def reconcile(snapshots, trials, password, photo_oids):
     """Every canonical JSON scalar and tracked photo is an alias, not proof.
 
@@ -46,6 +90,7 @@ def reconcile(snapshots, trials, password, photo_oids):
          'validated original and outgoing object identities required')
     wanted_oids = set(photo_oids.values())
     wanted_texts = {hashlib.sha256(t['report']['text'].encode()).hexdigest() for t in trials}
+    released = collect_releases(snapshots, password)
     seen, total = set(), 0
 
     def check(value):
@@ -62,6 +107,8 @@ def reconcile(snapshots, trials, password, photo_oids):
         need('ledger.json' in snapshots[1].entries, 'private ledger missing')
         need(any(p.startswith('reports/') for p in snapshots[0].entries), 'private report archive missing')
         for path, (mode, kind, oid, size) in snapshot.entries.items():
+            if release_identity(path) is not None:
+                continue  # Releases were validated and applied above; never indexed.
             scope = path.startswith(SCOPES)
             claim = path.startswith('api-trials/') and path.endswith('.aesgcm')
             photo = scope and path.lower().endswith(PHOTOS)
@@ -76,6 +123,8 @@ def reconcile(snapshots, trials, password, photo_oids):
             if claim:
                 identity = path.removeprefix('api-trials/').removesuffix('.aesgcm')
                 need(HEX.fullmatch(identity), 'private claim identity refused')
+                if identity in released:
+                    continue  # Owner release lifts this claim's hold and its aliases.
                 need(identity not in wanted_photos, 'original already held')
             need(type(size) is int and 0 <= size <= (25 * 1024 * 1024 if photo else MAX_RECORD),
                  'historical object size refused')

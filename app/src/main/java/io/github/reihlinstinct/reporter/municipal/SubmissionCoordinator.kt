@@ -138,7 +138,7 @@ class SubmissionCoordinator(
         }
         val contact = try {
             MunicipalPayloads.buildContact(MunicipalPayloads.Reporter(
-                settings.firstName, settings.lastName, PassportSubmission.phoneForPayload(settings), if (settings.passportMode) PassportSubmission.idForPayload(settings) else settings.idNumber, settings.email))
+                settings.firstName, settings.lastName, PassportSubmission.phoneForPayload(settings), if (settings.passportMode) PassportSubmission.COMPATIBILITY_ID else settings.idNumber, settings.email))
         } catch (e: MunicipalInputException) {
             return Outcome.Blocked(Reason.INPUT_INVALID, e.message ?: "reporter invalid")
         }

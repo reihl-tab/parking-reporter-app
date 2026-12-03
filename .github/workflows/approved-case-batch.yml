@@ -3,20 +3,24 @@ name: Approved multi-case batch, one main-only run (default off)
   workflow_dispatch:
     inputs:
       confirm:
-        description: FILE_APPROVED_BATCH_ONCE, FILE_APPROVED_REPORT_BATCH_ONCE, or FILE_APPROVED_ISSUE_BATCH_ONCE (explicit issue approvals)
+        description: FILE_APPROVED_BATCH_ONCE, FILE_APPROVED_REPORT_BATCH_ONCE, FILE_APPROVED_ISSUE_BATCH_ONCE (explicit issue approvals), or RELEASE_HELD_CLAIM (release one held claim; batch pins left blank)
         required: true
         type: string
       private_ref:
-        description: Immutable encrypted batch commit
-        required: true
+        description: Immutable encrypted batch commit (batch routes only)
+        required: false
         type: string
       private_path:
-        description: Opaque encrypted batch path
-        required: true
+        description: Opaque encrypted batch path (batch routes only)
+        required: false
         type: string
       outer_sha256:
-        description: Exact encrypted batch SHA256
-        required: true
+        description: Exact encrypted batch SHA256 (batch routes only)
+        required: false
+        type: string
+      release_identity:
+        description: Exact held claim SHA256 (RELEASE_HELD_CLAIM only)
+        required: false
         type: string
       expires_at:
         description: Approval expiry with timezone, at most six hours
@@ -36,8 +40,8 @@ jobs:
   batch-source:
     name: batch-source
     if: ${{ vars.APPROVED_BATCH_ROUTE_ENABLED == 'APPROVED_BATCH_V1' && github.repository_id == '1411863751' &&
-      github.actor_id == '337939899' && github.triggering_actor == 'reihlinstinct' && github.ref == 'refs/heads/main'
-      && github.run_attempt == 1 }}
+      github.actor_id == '337939899' && github.triggering_actor == 'reihlinstinct' && github.run_attempt == 1
+      && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/submission/stable-main-')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -53,6 +57,7 @@ jobs:
         SUBMISSION_EXPIRES_AT: ${{ inputs.expires_at }}
         TRIAL_OTHER_WRITERS_FENCED: ${{ inputs.other_writers_fenced }}
         BATCH_CONFIRM: ${{ inputs.confirm }}
+        RELEASE_CLAIM_SHA256: ${{ inputs.release_identity }}
         APPROVED_BATCH_ROUTE_ENABLED: ${{ vars.APPROVED_BATCH_ROUTE_ENABLED }}
       run: python3 scripts/approved_batch_worker.py --source-only
   submit-batch:
@@ -112,6 +117,7 @@ jobs:
         REPORTER_ID_NUMBER: ${{ secrets.REPORTER_ID_NUMBER }}
         REPORTER_EMAIL: ${{ secrets.REPORTER_EMAIL }}
         BATCH_CONFIRM: ${{ inputs.confirm }}
+        RELEASE_CLAIM_SHA256: ${{ inputs.release_identity }}
         APPROVED_BATCH_ROUTE_ENABLED: ${{ vars.APPROVED_BATCH_ROUTE_ENABLED }}
       run: /tmp/api-trial-venv/bin/python scripts/approved_batch_worker.py
     - name: Encrypt all private diagnostics even on refusal or uncertainty

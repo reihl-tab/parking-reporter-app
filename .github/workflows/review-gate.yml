@@ -1,14 +1,16 @@
 name: Review gate
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, edited]
+  # PR events arrive through the unprivileged Review gate sweep request ping.
+  # GitHub policy blocks pull_request_target on public repos (startup_failure,
+  # 2026-12-03), so a permissions-{} pull_request workflow completes and wakes
+  # this privileged sweep through workflow_run, which always runs default-branch
+  # code. The gate ignores event payloads and sweeps all open PRs either way.
   issue_comment:
     types: [created, edited, deleted]
   issues:
     types: [edited, closed, reopened, deleted]
   workflow_run:
-    workflows: ['Review notification']
+    workflows: ['Review notification', 'Review gate sweep request']
     types: [completed]
 permissions:
   contents: read
