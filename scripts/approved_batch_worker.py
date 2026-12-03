@@ -21,15 +21,16 @@ from approved_batch_package import validate, stage_photos
 from approved_batch_history import reconcile
 from audit_legacy_history import Snapshot
 from approved_case_batch import run
-from supervised_api_trial import PrivateTrialClaim, encrypt_record, take_bridge_identity
+from supervised_api_trial import MAX_RECORD, PrivateTrialClaim, PrivateTrialRelease, encrypt_record, take_bridge_identity
 
 
 def pin_inputs(env, now=None):
     now = now or datetime.now(timezone.utc)
     need(env.get('GITHUB_REPOSITORY') == REPOSITORY and env.get('GITHUB_REPOSITORY_ID') == REPOSITORY_ID,
          'batch repository refused')
-    need(env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and env.get('GITHUB_RUN_ATTEMPT') == '1' and
-         env.get('GITHUB_REF') == 'refs/heads/main', 'new main-only batch dispatch required')
+    need(env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and env.get('GITHUB_RUN_ATTEMPT') == '1',
+         'new owner batch dispatch required')
+    filing_ref_tail(env)
     need(env.get('GITHUB_ACTOR_ID') == OWNER_ID and env.get('GITHUB_TRIGGERING_ACTOR') == 'reihlinstinct',
          'batch actor refused')
     need(env.get('BATCH_CONFIRM') in {'FILE_APPROVED_BATCH_ONCE', 'FILE_APPROVED_REPORT_BATCH_ONCE', 'FILE_APPROVED_ISSUE_BATCH_ONCE'} and
@@ -44,16 +45,53 @@ def pin_inputs(env, now=None):
     need(re.fullmatch('[0-9a-f]{64}', env.get('BATCH_APPROVED_OUTER_SHA256', '')), 'batch outer pin refused')
 
 
+RELEASE_CONFIRM = 'RELEASE_HELD_CLAIM'
+FILING_REF = re.compile(r'refs/heads/(main|submission/stable-main-[0-9]{8})\Z')
+
+
+def filing_ref_tail(env):
+    """The exact approved filing branch this dispatch runs on, or refusal."""
+    ref = env.get('GITHUB_REF', '')
+    need(FILING_REF.fullmatch(ref), 'new owner dispatch on an approved filing ref required')
+    return ref[len('refs/heads/'):]
+
+
+def pin_release_inputs(env, now=None):
+    """Owner dispatch gates for releasing one held claim. No batch pins or municipal effect."""
+    now = now or datetime.now(timezone.utc)
+    need(env.get('GITHUB_REPOSITORY') == REPOSITORY and env.get('GITHUB_REPOSITORY_ID') == REPOSITORY_ID,
+         'batch repository refused')
+    need(env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and env.get('GITHUB_RUN_ATTEMPT') == '1',
+         'new owner batch dispatch required')
+    filing_ref_tail(env)
+    need(env.get('GITHUB_ACTOR_ID') == OWNER_ID and env.get('GITHUB_TRIGGERING_ACTOR') == 'reihlinstinct',
+         'batch actor refused')
+    need(env.get('BATCH_CONFIRM') == RELEASE_CONFIRM and
+         env.get('TRIAL_OTHER_WRITERS_FENCED') == 'CONFIRMED', 'batch approval or fence refused')
+    need(re.fullmatch('[0-9a-f]{40}', env.get('GITHUB_SHA', '')), 'batch source SHA refused')
+    expiry = datetime.fromisoformat(env.get('SUBMISSION_EXPIRES_AT', ''))
+    need(expiry.utcoffset() is not None and 0 < (expiry-now).total_seconds() <= 21600,
+         'batch approval expired or too long')
+    need(re.fullmatch('[0-9a-f]{64}', env.get('RELEASE_CLAIM_SHA256', '')),
+         'exact held claim identity required')
+
+
 def source_guard(env, read=github_read, wait=0, sleep=None):
     """`wait` bounds a re-read of the whole guard while ONLY unfinished checks remain; 0 never waits."""
     return diagnostics.guard_with_wait(lambda: _source_guard_once(env, read), wait,
                                        sleep or time.sleep)
 
 
-def _source_guard_once(env, read):
-    pin_inputs(env)
-    need(read('/git/ref/heads/main', env)['object']['sha'] == env['GITHUB_SHA'],
-         'batch source is not exact current main')
+def release_source_guard(env, read=github_read, wait=0, sleep=None):
+    return diagnostics.guard_with_wait(lambda: _source_guard_once(env, read, pin_release_inputs), wait,
+                                       sleep or time.sleep)
+
+
+def _source_guard_once(env, read, pin=pin_inputs):
+    pin(env)
+    tail = filing_ref_tail(env)
+    need(read('/git/ref/heads/' + tail, env)['object']['sha'] == env['GITHUB_SHA'],
+         'batch source is not the exact current filing branch head')
     checks = read('/commits/'+env['GITHUB_SHA']+'/check-runs?per_page=100', env)
     rows = checks.get('check_runs', [])
     need(checks.get('total_count') == len(rows) and 0 < len(rows) <= 100, 'batch main checks incomplete')
@@ -279,12 +317,45 @@ def safe_batch_failure(phase, error):
     return 'APPROVED_BATCH_FAILURE phase=' + phase + ' reason=' + reason
 
 
+def private_get(path, env, opener=None):
+    """One fixed private-repo contents read. 404 is an answer, never retried."""
+    request = urllib.request.Request(
+        'https://api.github.com/repos/reihlinstinct/parking-reports/contents/' + path,
+        headers={'Authorization': 'Bearer ' + env['BATCH_PRIVATE_CONTENTS_TOKEN'],
+                 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'})
+    try:
+        with (opener or urllib.request.build_opener(NoRedirect())).open(request, timeout=45) as response:
+            raw = response.read(MAX_RECORD + 1)
+        need(len(raw) <= MAX_RECORD, 'private read too large')
+        return True
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return False
+        raise
+
+
+def release_held_claim(env):
+    """Lift exactly one held claim with an authenticated, create-only release marker.
+
+    The claim itself is never modified. No VPN, bridge or municipal request runs
+    on this route; reconciliation re-holds everything the release does not name.
+    """
+    identity = env['RELEASE_CLAIM_SHA256']
+    need(private_get('api-trials/' + identity + '.aesgcm', env), 'claim is not held')
+    need(not private_get('api-trials/' + identity + '.release.aesgcm', env), 'claim already released')
+    record = dict(schemaVersion=1, kind='claim-release', claimSha256=identity,
+                  runId=env['GITHUB_RUN_ID'])
+    PrivateTrialRelease(identity, env['BATCH_PRIVATE_CONTENTS_TOKEN'],
+                        env['TRIAL_DATA_KEY'].encode()).save(record)
+
+
 def main():
     env = os.environ
     if sys.argv[1:] == ['--source-only']:
         phase = 'SOURCE'
+        guard = release_source_guard if env.get('BATCH_CONFIRM') == RELEASE_CONFIRM else source_guard
         try:
-            source_guard(env, wait=diagnostics.wait_from_env(env, 90)); print('APPROVED_BATCH_SOURCE_VERIFIED'); return 0
+            guard(env, wait=diagnostics.wait_from_env(env, 90)); print('APPROVED_BATCH_SOURCE_VERIFIED'); return 0
         except BaseException as error:
             print('APPROVED_BATCH_SOURCE_REFUSED ' + diagnostics.reason(error)); return 1
     root = Path('/tmp/approved-case-batch')
@@ -300,6 +371,11 @@ def main():
         except BaseException as error:
             print('APPROVED_BATCH_SOURCE_REFUSED ' + diagnostics.reason(error))
             raise
+        if env.get('BATCH_CONFIRM') == RELEASE_CONFIRM:
+            phase = 'RELEASE'
+            stage_name = 'release'
+            release_held_claim(env)
+            print('APPROVED_CLAIM_RELEASED_RECONCILE_NO_REPLAY'); return 0
         phase = 'IDENTITY'
         stage_name = 'identity'
         child = take_bridge_identity(env)  # Before OpenSSL/Git: identity is JVM-only.
