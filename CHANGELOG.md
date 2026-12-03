@@ -6,6 +6,8 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+### Build
+- Compile against Android API 37.1 for Compose BOM 2026.11.01. Runtime target/minimum remain API 37/26; device acceptance is checked separately.
 ## [0.60.1] - 2026-12-03
 
 ### Fixes
@@ -21,7 +23,6 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 - Merge pull request #973 from reihlinstinct/bump-caller-pin-a8f80859 (6b95dda)
 - ci: bump gemini-review caller pin to a8f808593101 (1eb4a71)
 - Merge qualified main into closed batch diagnostics (2c67f13)
-
 ## [0.60.0] - 2026-12-01
 
 ### Features
