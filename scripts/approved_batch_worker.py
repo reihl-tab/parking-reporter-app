@@ -87,8 +87,10 @@ def release_source_guard(env, read=github_read, wait=0, sleep=None):
                                        sleep or time.sleep)
 
 
-def _source_guard_once(env, read, pin=pin_inputs):
-    pin(env)
+def _source_guard_once(env, read, pin=None):
+    # Late binding keeps the guard test-patchable (frozen clock) and lets the
+    # release route pin its own input set.
+    (pin or pin_inputs)(env)
     tail = filing_ref_tail(env)
     need(read('/git/ref/heads/' + tail, env)['object']['sha'] == env['GITHUB_SHA'],
          'batch source is not the exact current filing branch head')
