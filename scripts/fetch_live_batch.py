@@ -19,7 +19,7 @@ class BatchFetchFailure(ValueError):
     """Closed public reason from the fixed fetch boundary, without private content."""
     def __init__(self, reason):
         self.reason = reason if type(reason) is str and (
-            reason in {'VALIDATION', 'TIMEOUT', 'TRANSPORT', 'LOCAL_IO', 'INTERNAL'} or
+            reason in {'VALIDATION', 'REDIRECT', 'DIGEST', 'SIZE', 'TIMEOUT', 'TRANSPORT', 'LOCAL_IO', 'INTERNAL'} or
             re.fullmatch(r'HTTP_[345][0-9]{2}', reason)) else 'INTERNAL'
         super().__init__('private batch staging failed')
 
@@ -81,7 +81,12 @@ def stage(destination, env=os.environ, opener=None, *, encrypted_only=True):
         elif isinstance(error, TimeoutError): reason = 'TIMEOUT'
         elif isinstance(error, urllib.error.URLError): reason = 'TRANSPORT'
         elif isinstance(error, OSError): reason = 'LOCAL_IO'
-        elif isinstance(error, ValueError): reason = 'VALIDATION'
+        elif isinstance(error, ValueError):
+            # The fetch loop raises only fixed messages; each maps to one token.
+            # A silent short read fails the pinned digest, so it lands in DIGEST.
+            reason = {'batch redirects are forbidden': 'REDIRECT',
+                      'batch digest mismatch': 'DIGEST',
+                      'batch exceeds size limit': 'SIZE'}.get(str(error), 'VALIDATION')
         else: reason = 'INTERNAL'
         raise BatchFetchFailure(reason) from None
     finally:

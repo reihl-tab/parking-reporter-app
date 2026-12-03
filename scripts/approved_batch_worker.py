@@ -303,7 +303,7 @@ def safe_batch_failure(phase, error):
         # Validate again at the public-output boundary, including mutated objects.
         value = error.reason
         reason = value if type(value) is str and (value in {
-            'VALIDATION', 'TIMEOUT', 'TRANSPORT', 'LOCAL_IO', 'INTERNAL'} or
+            'VALIDATION', 'REDIRECT', 'DIGEST', 'SIZE', 'TIMEOUT', 'TRANSPORT', 'LOCAL_IO', 'INTERNAL'} or
             re.fullmatch(r'HTTP_[345][0-9]{2}', value)) else 'INTERNAL'
     elif isinstance(error, urllib.error.HTTPError):
         status = error.code
