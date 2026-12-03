@@ -128,6 +128,28 @@ class FetchTest(unittest.TestCase):
             stage(self.dest, self.env, Opener())
         self.assertFalse((actual / 'not-created').exists())
 
+    def test_fetch_reason_tokens_split_validation(self):
+        from fetch_live_batch import BatchFetchFailure
+        # Redirect refused -> REDIRECT.
+        redirect = Opener(error=ValueError('batch redirects are forbidden'))
+        with self.assertRaises(BatchFetchFailure) as caught:
+            stage(self.dest, self.env, redirect, encrypted_only=False)
+        self.assertEqual(caught.exception.reason, 'REDIRECT')
+        # Byte-count/sha mismatch, including a silent short read -> DIGEST.
+        for payload in (b'wrong', b'', b'synthetic zip'):
+            with self.subTest(payload=payload):
+                with self.assertRaises(BatchFetchFailure) as caught:
+                    stage(self.dest, self.env, Opener(payload), encrypted_only=False)
+                self.assertEqual(caught.exception.reason, 'DIGEST')
+        # Over limit -> SIZE.
+        with patch('fetch_live_batch.MAX_BYTES', 2), self.assertRaises(BatchFetchFailure) as caught:
+            stage(self.dest, self.env, Opener(), encrypted_only=False)
+        self.assertEqual(caught.exception.reason, 'SIZE')
+        # Transport faults keep their own tokens; an opaque ValueError stays VALIDATION.
+        with self.assertRaises(BatchFetchFailure) as caught:
+            stage(self.dest, self.env, Opener(error=ValueError('unexpected synthetic')), encrypted_only=False)
+        self.assertEqual(caught.exception.reason, 'VALIDATION')
+
     def test_no_auth_redirect(self):
         with self.assertRaisesRegex(ValueError, 'redirects are forbidden'):
             NoRedirect().redirect_request(None, None, 302, '', {}, 'https://other.invalid/')

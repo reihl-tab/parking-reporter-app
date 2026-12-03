@@ -370,7 +370,7 @@ class SafeFailureTest(unittest.TestCase):
 
     def test_fetch_structured_reason_revalidated_and_content_free(self):
         from fetch_live_batch import BatchFetchFailure
-        for value in ['HTTP_403','HTTP_599','TIMEOUT','TRANSPORT','LOCAL_IO','VALIDATION','INTERNAL']:
+        for value in ['HTTP_403','HTTP_599','TIMEOUT','TRANSPORT','LOCAL_IO','VALIDATION','REDIRECT','DIGEST','SIZE','INTERNAL']:
             error=BatchFetchFailure(value)
             self.assertTrue(w.safe_batch_failure('FETCH',error).endswith('reason='+value))
         error=BatchFetchFailure('HTTP_403');error.reason='private-token@example.invalid'
