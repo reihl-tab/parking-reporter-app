@@ -107,6 +107,54 @@ class SourceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.guard(dict(self.env,SUBMISSION_SOURCE_SHA='a'*40),review=dict(total_count=101,statuses=rows))
 
+    def paged_guard(self, pages, total):
+        def read(path, env):
+            if path == '/git/ref/heads/main': return {'object':{'sha':'a'*40}}
+            if path.startswith('/git/ref/heads/submission/'): return {'object':{'sha':'a'*40}}
+            if path in pages:
+                rows = pages[path]
+                return dict(total_count=total, check_runs=rows)
+            raise AssertionError('unexpected read ' + path)
+        with patch.object(s,'pin_inputs',wraps=lambda e:s._real_pin(e,self.now)):
+            return s.source_guard(self.env, read)
+
+    def multi_page_pages(self):
+        base = '/commits/'+'a'*40+'/check-runs?per_page=100'
+        first = self.checks + [dict(name='extra-%03d' % i, status='completed', conclusion='success')
+                               for i in range(100 - len(self.checks))]
+        second = [dict(name='extra-1%03d' % i, status='completed', conclusion='success') for i in range(50)]
+        return {base: first, base + '&page=2': second}
+
+    def test_check_run_inventory_pages_beyond_first_hundred(self):
+        # 150 check-runs over two pages: the >100 case no longer refuses by itself.
+        self.assertEqual(self.paged_guard(self.multi_page_pages(), 150)['originalSha256'], 'b'*64)
+
+    def test_check_run_inventory_refuses_empty_or_shifting_page(self):
+        pages = self.multi_page_pages()
+        base = '/commits/'+'a'*40+'/check-runs?per_page=100'
+        with self.assertRaises(ValueError):
+            self.paged_guard({base: pages[base], base + '&page=2': []}, 150)
+        # A total that shifts between pages is incomplete evidence.
+        def shifting(path, env):
+            if path == '/git/ref/heads/main': return {'object':{'sha':'a'*40}}
+            if path.startswith('/git/ref/heads/submission/'): return {'object':{'sha':'a'*40}}
+            if path == base: return dict(total_count=150, check_runs=pages[base])
+            if path == base + '&page=2': return dict(total_count=151, check_runs=pages[base + '&page=2'])
+            raise AssertionError('unexpected read ' + path)
+        with patch.object(s,'pin_inputs',wraps=lambda e:s._real_pin(e,self.now)):
+            with self.assertRaises(ValueError):
+                s.source_guard(self.env, shifting)
+
+    def test_check_run_inventory_refuses_beyond_ten_pages(self):
+        base = '/commits/'+'a'*40+'/check-runs?per_page=100'
+        full = self.checks + [dict(name='extra-%03d' % i, status='completed', conclusion='success')
+                              for i in range(100 - len(self.checks))]
+        pages = {base: full}
+        for n in range(2, 11):
+            pages[base + '&page=' + str(n)] = full
+        with self.assertRaises(ValueError):
+            self.paged_guard(pages, 1500)
+
     def test_explicit_pinned_fallback_survives_advanced_main_without_reading_it(self):
         env=dict(self.env,SUBMISSION_SOURCE_SHA='a'*40,SUBMISSION_SOURCE_POLICY='pinned-known-good',SUBMISSION_FALLBACK_PIN='9'*40)
         paths=[]
