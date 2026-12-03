@@ -27,6 +27,7 @@ dependencyResolutionManagement {
     repositories {
         exclusiveContent {
             forRepositories(
+                maven { name = "GoogleMavenCentralMirror"; url = uri("https://maven-central.storage-download.googleapis.com/maven2") },
                 mavenCentral(),
                 maven { name = "KspCentralAlternate"; url = uri("https://repo1.maven.org/maven2") }
             )
@@ -37,9 +38,13 @@ dependencyResolutionManagement {
         // resolution from Maven Central runner rate limits.
         maven { name = "GoogleMavenCentralMirror"; url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         mavenCentral()
-        maven {
-            url = uri("https://jitpack.io")
-            content { includeGroup("cz.adaptech.tesseract4android") }
+        // Off-Central groups probe Central after a mirror miss and can die on a
+        // 429 there; exclusive routing keeps them on Jitpack only.
+        exclusiveContent {
+            forRepositories(
+                maven { url = uri("https://jitpack.io") }
+            )
+            filter { includeGroup("cz.adaptech.tesseract4android") }
         }
     }
 }
