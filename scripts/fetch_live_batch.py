@@ -13,6 +13,9 @@ import urllib.request
 import urllib.error
 
 MAX_BYTES = 100 * 1024 * 1024
+# Transient classes earn a bounded retry; refusals never do.
+MAX_ATTEMPTS = 3
+RETRYABLE = frozenset({'TIMEOUT', 'TRANSPORT', 'DIGEST'})
 
 
 class BatchFetchFailure(ValueError):
@@ -60,35 +63,51 @@ def stage(destination, env=os.environ, opener=None, *, encrypted_only=True):
         raise ValueError("private staging directory required")
     fd, name = tempfile.mkstemp(prefix='.batch-', dir=destination.parent)
     try:
-        sha, total = hashlib.sha256(), 0
-        with os.fdopen(fd, 'wb') as out, opener.open(request, timeout=60) as response:
-            while chunk := response.read(64 * 1024):
-                total += len(chunk)
-                if total > MAX_BYTES:
-                    raise ValueError('batch exceeds size limit')
-                sha.update(chunk)
-                out.write(chunk)
-            out.flush()
-            os.fsync(out.fileno())
-        if not total or sha.hexdigest() != digest:
-            raise ValueError('batch digest mismatch')
-        os.replace(name, destination)
-    except Exception as error:
-        # Only fixed enums and bounded status integers survive this boundary.
-        if isinstance(error, urllib.error.HTTPError):
-            code = error.code
-            reason = 'HTTP_' + str(code) if type(code) is int and 300 <= code <= 599 else 'INTERNAL'
-        elif isinstance(error, TimeoutError): reason = 'TIMEOUT'
-        elif isinstance(error, urllib.error.URLError): reason = 'TRANSPORT'
-        elif isinstance(error, OSError): reason = 'LOCAL_IO'
-        elif isinstance(error, ValueError):
-            # The fetch loop raises only fixed messages; each maps to one token.
-            # A silent short read fails the pinned digest, so it lands in DIGEST.
-            reason = {'batch redirects are forbidden': 'REDIRECT',
-                      'batch digest mismatch': 'DIGEST',
-                      'batch exceeds size limit': 'SIZE'}.get(str(error), 'VALIDATION')
-        else: reason = 'INTERNAL'
-        raise BatchFetchFailure(reason) from None
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                sha, total = hashlib.sha256(), 0
+                with os.fdopen(fd, 'wb') as out, opener.open(request, timeout=60) as response:
+                    while chunk := response.read(64 * 1024):
+                        total += len(chunk)
+                        if total > MAX_BYTES:
+                            raise ValueError('batch exceeds size limit')
+                        sha.update(chunk)
+                        out.write(chunk)
+                    out.flush()
+                    os.fsync(out.fileno())
+                if not total or sha.hexdigest() != digest:
+                    raise ValueError('batch digest mismatch')
+            except Exception as error:
+                # Only fixed enums and bounded status integers survive this boundary.
+                if isinstance(error, urllib.error.HTTPError):
+                    code = error.code
+                    reason = 'HTTP_' + str(code) if type(code) is int and 300 <= code <= 599 else 'INTERNAL'
+                elif isinstance(error, TimeoutError): reason = 'TIMEOUT'
+                elif isinstance(error, urllib.error.URLError): reason = 'TRANSPORT'
+                elif isinstance(error, OSError): reason = 'LOCAL_IO'
+                elif isinstance(error, ValueError):
+                    # The fetch loop raises only fixed messages; each maps to one token.
+                    # A silent short read fails the pinned digest, so it lands in DIGEST.
+                    reason = {'batch redirects are forbidden': 'REDIRECT',
+                              'batch digest mismatch': 'DIGEST',
+                              'batch exceeds size limit': 'SIZE'}.get(str(error), 'VALIDATION')
+                else: reason = 'INTERNAL'
+                retryable = reason in RETRYABLE or bool(re.fullmatch(r'HTTP_5[0-9]{2}', reason))
+                if not retryable or attempt >= MAX_ATTEMPTS:
+                    raise BatchFetchFailure(reason) from None
+                # Each attempt is a full re-fetch from a fresh temporary file;
+                # partial bytes from a failed attempt never reach the destination.
+                if os.path.exists(name):
+                    os.unlink(name)
+                fd, name = tempfile.mkstemp(prefix='.batch-', dir=destination.parent)
+                continue
+            os.replace(name, destination)
+            break
     finally:
         if os.path.exists(name):
             os.unlink(name)
+    if attempt > 1:
+        # Only the attempt count surfaces; no endpoint, URL or response content.
+        print('batch fetch attempts=' + str(attempt))
