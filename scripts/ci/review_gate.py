@@ -429,7 +429,7 @@ query($owner: String!, $name: String!, $after: String) {
         author { login __typename }
         headRef { target { ... on Commit { status { contexts { context state description createdAt } } } } }
         reviews(last: 100) {
-          pageInfo { hasNextPage }
+          pageInfo { hasPreviousPage }
           nodes {
             databaseId
             body
@@ -443,7 +443,7 @@ query($owner: String!, $name: String!, $after: String) {
           }
         }
         comments(last: 100) {
-          pageInfo { hasNextPage }
+          pageInfo { hasPreviousPage }
           nodes { databaseId body author { login __typename } }
         }
       }
@@ -496,8 +496,10 @@ def sweep(client):
         connection = data['repository']['pullRequests']
         for node in connection['nodes']:
             number = node.get('number')
-            if (node.get('reviews', {}).get('pageInfo', {}).get('hasNextPage')
-                    or node.get('comments', {}).get('pageInfo', {}).get('hasNextPage')
+            # Backward pagination (last:) omits OLDER nodes and reports it in
+            # hasPreviousPage; forward pagination (first:) reports in hasNextPage.
+            if (node.get('reviews', {}).get('pageInfo', {}).get('hasPreviousPage')
+                    or node.get('comments', {}).get('pageInfo', {}).get('hasPreviousPage')
                     or any((r.get('comments') or {}).get('pageInfo', {}).get('hasNextPage')
                            for r in (node.get('reviews') or {}).get('nodes') or [])):
                 raise RuntimeError('PR %s exceeds the bounded GraphQL read budget; refusing success' % number)

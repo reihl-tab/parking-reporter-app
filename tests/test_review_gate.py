@@ -45,8 +45,8 @@ def gql_node(reviews=(), comments=(), contexts=(), head=HEAD):
     return {'number': 123, 'headRefOid': head,
             'author': {'login': 'reihlinstinct', '__typename': 'User'},
             'headRef': {'target': {'status': {'contexts': list(contexts)}}},
-            'reviews': {'pageInfo': {'hasNextPage': False}, 'nodes': list(reviews)},
-            'comments': {'pageInfo': {'hasNextPage': False}, 'nodes': list(comments)}}
+            'reviews': {'pageInfo': {'hasPreviousPage': False}, 'nodes': list(reviews)},
+            'comments': {'pageInfo': {'hasPreviousPage': False}, 'nodes': list(comments)}}
 
 
 def green_contexts(reason='A qualifying review exists (any head, any verdict)'):
@@ -211,6 +211,25 @@ class ReviewGateTest(unittest.TestCase):
         run_update(client, gql_node(reviews=[gql_review()]))
         self.assertEqual(client.statuses, [(HEAD, 'success')] * 3)
         # Relaxed gate: any qualifying review passes, with or without a coordinator decision.
+
+    def test_sweep_refuses_silently_truncated_review_or_comment_evidence(self):
+        class SweepClient:
+            owner, name = 'o', 'n'
+            def __init__(self, node):
+                self.node = node
+            def graphql(self, query, variables):
+                return {'repository': {'pullRequests': {
+                    'pageInfo': {'hasNextPage': False, 'endCursor': None}, 'nodes': [self.node]}}}
+        for label, mutate in (
+                ('reviews', lambda n: n['reviews']['pageInfo'].update(hasPreviousPage=True)),
+                ('comments', lambda n: n['comments']['pageInfo'].update(hasPreviousPage=True)),
+                ('inline', lambda n: n['reviews']['nodes'][0]['comments']['pageInfo'].update(hasNextPage=True))):
+            with self.subTest(connection=label):
+                node = gql_node(reviews=[gql_review(inline=[gql_inline()])])
+                node['reviews']['nodes'][0]['comments']['pageInfo'] = {'hasNextPage': False}
+                mutate(node)
+                with self.assertRaisesRegex(RuntimeError, 'bounded GraphQL read budget'):
+                    gate.sweep(SweepClient(node))
 
     def test_pending_pre_write_when_a_green_head_turns_red(self):
         client = MockClient()
