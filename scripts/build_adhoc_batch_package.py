@@ -17,7 +17,9 @@ No credentials, private data or network are involved in this tool.
 """
 import hashlib
 import json
+import os
 from pathlib import Path
+import tempfile
 import zipfile
 
 from approved_batch_package import validate, MAX_BYTES
@@ -83,23 +85,36 @@ def build(spec, out_path, base=Path('.')):
     manifest = json.dumps(dict(schemaVersion=1, cases=pins), separators=(',', ':')).encode()
     need(len(manifest) <= MAX_TRIAL, 'manifest size invalid')
     out_path = Path(out_path)
-    with zipfile.ZipFile(out_path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-        for i, item in enumerate(cases):
-            # Second read: the bytes written must still match the manifest pins.
-            data = read_case(base, item)
-            need(check_case(data) == pins[i], 'case changed during build')
-            for name in ('trial.json', 'original.jpg', 'photos/approved.jpg'):
-                key = {'trial.json': 'trial', 'original.jpg': 'original',
-                       'photos/approved.jpg': 'outgoing'}[name]
-                info = zipfile.ZipInfo(f'cases/{i:03d}/' + name, date_time=EPOCH)
+    # Stage beside the output and rename atomically. A hard link can give the
+    # output pathname the same inode as an input even when the resolved paths
+    # differ; os.replace unlinks the old pathname and puts a fresh inode in its
+    # place, so the input's bytes survive under its own name.
+    fd, tmp_name = tempfile.mkstemp(dir=out_path.parent, prefix=out_path.name + '.',
+                                    suffix='.tmp')
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, 'wb') as raw:
+            with zipfile.ZipFile(raw, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                for i, item in enumerate(cases):
+                    # Second read: the bytes written must still match the manifest pins.
+                    data = read_case(base, item)
+                    need(check_case(data) == pins[i], 'case changed during build')
+                    for name in ('trial.json', 'original.jpg', 'photos/approved.jpg'):
+                        key = {'trial.json': 'trial', 'original.jpg': 'original',
+                               'photos/approved.jpg': 'outgoing'}[name]
+                        info = zipfile.ZipInfo(f'cases/{i:03d}/' + name, date_time=EPOCH)
+                        info.compress_type = zipfile.ZIP_DEFLATED
+                        archive.writestr(info, data[key])
+                info = zipfile.ZipInfo('manifest.json', date_time=EPOCH)
                 info.compress_type = zipfile.ZIP_DEFLATED
-                archive.writestr(info, data[key])
-        info = zipfile.ZipInfo('manifest.json', date_time=EPOCH)
-        info.compress_type = zipfile.ZIP_DEFLATED
-        archive.writestr(info, manifest)
-    need(out_path.stat().st_size <= MAX_BYTES, 'batch ZIP size refused')
-    # Round-trip through the worker validator before anything leaves this tool.
-    validate(out_path)
+                archive.writestr(info, manifest)
+        need(tmp_path.stat().st_size <= MAX_BYTES, 'batch ZIP size refused')
+        # Round-trip through the worker validator before anything leaves this tool.
+        validate(tmp_path)
+        os.replace(tmp_path, out_path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return out_path
 
 

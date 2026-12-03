@@ -1,6 +1,7 @@
 """Synthetic fixtures only, no network or real reports."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -39,6 +40,18 @@ class BuilderTest(unittest.TestCase):
             self.assertEqual(len(found), 2)
             for i, trial in enumerate(trials):
                 self.assertEqual(photos[i], b'\xff\xd8synthetic JPEG' + str(i).encode())
+
+    def test_hard_linked_output_cannot_truncate_an_input(self):
+        """Two different resolved pathnames can share one inode. The output must be
+        staged and atomically renamed so the input's bytes survive under its name."""
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            spec = spec_files(root)
+            before = (root / 'original0.jpg').read_bytes()
+            os.link(root / 'original0.jpg', root / 'input.zip')
+            out = build(spec, root / 'input.zip', base=root)
+            self.assertEqual((root / 'original0.jpg').read_bytes(), before)
+            validate(out)
 
     def test_fixed_order_no_directory_entries_deflated(self):
         with tempfile.TemporaryDirectory() as d:
