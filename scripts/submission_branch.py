@@ -118,8 +118,19 @@ def _source_guard_once(env, read):
     branch = read('/git/ref/heads/submission/' + pin['originalSha256'][:24], env)
     need(approved_source == env['GITHUB_SHA'] == branch['object']['sha'], 'branch is not exact approved source')
     checks = read('/commits/' + env['GITHUB_SHA'] + '/check-runs?per_page=100', env)
-    rows = checks.get('check_runs', [])
-    need(checks.get('total_count') == len(rows) and 0 < len(rows) <= 100, 'incomplete source check evidence')
+    rows = list(checks.get('check_runs', []))
+    total = checks.get('total_count')
+    # Page until every check-run row is read; a head with more than one page of
+    # runs is not by itself a refusal. Hard cap 10 pages; any empty page,
+    # shifting total or over-cap count still refuses closed.
+    page = 1
+    while isinstance(total, int) and len(rows) < total and page < 10:
+        page += 1
+        more = read('/commits/' + env['GITHUB_SHA'] + '/check-runs?per_page=100&page=' + str(page), env)
+        batch = more.get('check_runs', [])
+        need(batch and more.get('total_count') == total, 'incomplete source check evidence')
+        rows.extend(batch)
+    need(total == len(rows) and 0 < len(rows) <= 1000, 'incomplete source check evidence')
     # This workflow's own checks are necessarily running. Everything else must
     # already have passed on the approved source commit. Explicit-source review
     # status was checked above; it is separate from this technical-CI inventory.
