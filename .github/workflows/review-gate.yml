@@ -611,10 +611,11 @@ jobs:
 
               try:
                   complete_evidence(client, first)
-                  complete_evidence(client, second)
+                  # Cheap head check before the second snapshot's lazy reads, as before.
                   if second['head'] != head:
                       publish(('failure',) * 3, 'Revision changed; awaiting a fresh run')
                       return
+                  complete_evidence(client, second)
                   if evidence_key(first) != evidence_key(second):
                       publish(('failure',) * 3, 'Review or decision evidence changed; awaiting a fresh run')
                       return
