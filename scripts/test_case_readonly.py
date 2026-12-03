@@ -36,6 +36,21 @@ class ReadOnly(unittest.TestCase):
         self.assertEqual(got['date'],'2026-11-25')
         self.assertEqual(got['day_records'],[dict(createdon='2026-11-25T10:00:00+02:00')])
         self.assertIn('?from=2026-11-25&caseType=2',transport.calls[1].full_url)
+    def test_history_window_reads_from_start_and_keeps_only_window_records(self):
+        env=dict(self.env,READ_FROM='2026-11-20')
+        x=self.fake([dict(createdon='2026-11-19T10:00:00+02:00',m='old'),dict(createdon='2026-11-20T10:00:00+02:00',m='a'),dict(createdon='2026-11-23T09:00:00+02:00',m='b')])
+        got=self.read(env,x)
+        self.assertEqual([c['m'] for c in got['day_records']],['a','b']);self.assertEqual(got['from'],'2026-11-20')
+        self.assertEqual([c.method for c in x.calls],['POST','GET']);self.assertIn('?from=2026-11-20&caseType=2',x.calls[1].full_url)
+    def test_history_window_bounds_refuse_before_login(self):
+        for bad in ('2026-11-24','2026-08-24','2026-11-2','x',''):
+            x=self.fake([])
+            with self.assertRaises(r.ReadFailure):self.read(dict(self.env,READ_FROM=bad),x)
+            self.assertEqual(x.calls,[],bad)
+        ok=self.read(dict(self.env,READ_FROM='2026-08-25'),self.fake([]))
+        self.assertEqual(ok['from'],'2026-08-25')
+    def test_no_read_from_keeps_single_day(self):
+        self.assertEqual(self.read(self.env,self.fake([]))['from'],'2026-11-23')
     def test_missing_wrong_future_past_and_overlong_scope_refuse_before_login(self):
         bad=[{},dict(READ_DAY='2026-11-24'),dict(READ_DAY='2026-11-22'),
              dict(READ_DAY='2026-11-23junk'),dict(READ_EXPIRES_AT='2026-11-23T12:00:00'),

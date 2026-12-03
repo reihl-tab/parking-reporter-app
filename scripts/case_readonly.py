@@ -71,7 +71,25 @@ def assert_read_day(now=None, env=None):
     except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
         raise ReadFailure('DAY_SCOPE', 'current-day invocation scope refused') from None
 
-def on_authorized_day(record, day):
+MAX_HISTORY_DAYS = 90
+
+def history_start(day, env=None):
+    """Optional READ_FROM: first Jerusalem day of a bounded history window ending on `day` (today)."""
+    env = os.environ if env is None else env
+    raw = env.get('READ_FROM')
+    if raw is None:
+        return day
+    try:
+        if not isinstance(raw, str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', raw):
+            raise ValueError()
+        start = date.fromisoformat(raw)
+        if start > day or (day - start).days > MAX_HISTORY_DAYS:
+            raise ValueError()
+        return start
+    except (ValueError, TypeError, OverflowError):
+        raise ReadFailure('DAY_SCOPE', 'history window refused') from None
+
+def on_authorized_day(record, day, start=None):
     # The established app history contract uses createdon. Unzoned provider
     # timestamps have no proven zone. Keep only dates that agree under both
     # UTC and Jerusalem interpretations; explicit offsets are converted.
@@ -82,16 +100,19 @@ def on_authorized_day(record, day):
     try:
         stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
         if stamp.tzinfo is None:
-            if stamp.replace(tzinfo=timezone.utc).astimezone(ZoneInfo('Asia/Jerusalem')).date() != day:
+            utc_day = stamp.replace(tzinfo=timezone.utc).astimezone(ZoneInfo('Asia/Jerusalem')).date()
+            if not ((start or day) <= utc_day <= day):
                 return False
             stamp = stamp.replace(tzinfo=ZoneInfo('Asia/Jerusalem'))
-        return stamp.astimezone(ZoneInfo('Asia/Jerusalem')).date() == day
+        local = stamp.astimezone(ZoneInfo('Asia/Jerusalem')).date()
+        return (start or day) <= local <= day
     except (ValueError, OverflowError):
         return False
 
 def run(env, opener, clock=None, phase=lambda value: None):
     clock = clock or (lambda: datetime.now(timezone.utc))
     day = assert_read_day(clock(), env)
+    start = history_start(day, env)
     identity = env['REPORTER_ID_NUMBER']
     if not re.fullmatch(r'[0-9]{9}', identity):
         raise ReadFailure('IDENTITY', 'identity refused')
@@ -116,7 +137,7 @@ def run(env, opener, clock=None, phase=lambda value: None):
         raise ReadFailure('LOGIN_RESULT', 'login refused')
     if not isinstance(token,str) or not token or len(token)>4096:
         raise ReadFailure('LOGIN_TOKEN', 'login refused')
-    endpoint = BASE+'GetContactCases/'+urllib.parse.quote(token,safe='')+'/100000000/'+identity+'?from='+day.isoformat()+'&caseType=2'
+    endpoint = BASE+'GetContactCases/'+urllib.parse.quote(token,safe='')+'/100000000/'+identity+'?from='+start.isoformat()+'&caseType=2'
     request = urllib.request.Request(endpoint, method='GET', headers=headers)
     # Recheck after Login as well: even that request may cross midnight.
     assert_read_day(clock(), env)
@@ -143,8 +164,8 @@ def run(env, opener, clock=None, phase=lambda value: None):
         raise ReadFailure('CASES_ITEM', 'case shape refused')
     # Keep the bounded own-reporter day slice encrypted. Match plates only after
     # private decryption; no report identifiers belong in public source code.
-    day_records = [record for record in incidents if on_authorized_day(record, day)]
-    return {'date':day.isoformat(), 'day_records':day_records,
+    day_records = [record for record in incidents if on_authorized_day(record, day, start)]
+    return {'date':day.isoformat(), 'from':start.isoformat(), 'day_records':day_records,
             'total_records':len(incidents), 'excluded_records':len(incidents)-len(day_records)}
 
 def main(env=None, opener=None, clock=None, emit=print, staging=Path('/tmp/city-readonly')):
