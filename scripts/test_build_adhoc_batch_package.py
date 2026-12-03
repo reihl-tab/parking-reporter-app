@@ -78,6 +78,27 @@ class BuilderTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build(spec, root / 'x.zip', base=root)
 
+    def test_traversal_absolute_symlink_and_output_alias_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            spec = spec_files(root)
+            outside = root.parent / 'outside-secret.bin'
+            outside.write_bytes(b'not for the batch')
+            for bad_path in ('../outside-secret.bin', str(outside), '/etc/hostname'):
+                with self.subTest(bad_path=bad_path):
+                    bad = dict(cases=[dict(spec['cases'][0], trial=bad_path)])
+                    with self.assertRaises(ValueError):
+                        build(bad, root / 'x.zip', base=root)
+            # A symlink inside base pointing outside it is refused.
+            link = root / 'linked.json'
+            link.symlink_to(outside)
+            with self.assertRaises(ValueError):
+                build(dict(cases=[dict(spec['cases'][0], trial='linked.json')]), root / 'x.zip', base=root)
+            link.unlink()
+            # The output may not alias an input.
+            with self.assertRaises(ValueError):
+                build(spec, root / 'trial0.json', base=root)
+
     def test_file_changed_between_pin_and_write_refused(self):
         import build_adhoc_batch_package as b
         with tempfile.TemporaryDirectory() as d:

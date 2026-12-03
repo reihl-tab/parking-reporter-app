@@ -33,13 +33,27 @@ EPOCH = (1980, 1, 1, 0, 0, 0)
 H = lambda data: hashlib.sha256(data).hexdigest()
 
 
+def resolve_input(base, name):
+    """A spec path names a regular file lexically under base: no absolute paths,
+    no '..' and no symlink component. The resolved path must equal the lexical
+    one, so a symlink anywhere in the chain refuses instead of escaping."""
+    need(isinstance(name, str) and 0 < len(name) <= 200, 'case path invalid')
+    rel = Path(name)
+    need(not rel.is_absolute() and '..' not in rel.parts, 'case path escapes base')
+    lexical = Path(base).resolve().joinpath(*rel.parts)
+    target = lexical.resolve()
+    need(target == lexical, 'case path symlink refused')
+    need(target.is_file() and not target.is_dir(), 'case file invalid')
+    return target
+
+
 def read_case(base, item):
     need(isinstance(item, dict) and set(item) == {'trial', 'original', 'outgoing'} and
          all(isinstance(item[k], str) for k in ('trial', 'original', 'outgoing')),
          'case spec invalid')
     data = {}
     for key, limit in [('trial', MAX_TRIAL), ('original', MAX_ORIGINAL), ('outgoing', MAX_OUTGOING)]:
-        data[key] = (Path(base) / item[key]).read_bytes()
+        data[key] = resolve_input(base, item[key]).read_bytes()
         need(0 < len(data[key]) <= limit, 'case file size invalid')
     need(data['outgoing'].startswith(JPEG_MAGIC), 'case outgoing JPEG refused')
     return data
@@ -58,6 +72,12 @@ def check_case(data):
 def build(spec, out_path, base=Path('.')):
     cases = spec.get('cases') if isinstance(spec, dict) and set(spec) == {'cases'} else None
     need(isinstance(cases, list) and 1 <= len(cases) <= LIMIT, 'case list invalid')
+    for item in cases:
+        need(isinstance(item, dict) and set(item) == {'trial', 'original', 'outgoing'} and
+             all(isinstance(item[k], str) for k in ('trial', 'original', 'outgoing')),
+             'case spec invalid')
+    inputs = {resolve_input(base, item[k]) for item in cases for k in ('trial', 'original', 'outgoing')}
+    need(Path(out_path).resolve() not in inputs, 'output aliases an input')
     first = [read_case(base, item) for item in cases]
     pins = [check_case(data) for data in first]
     manifest = json.dumps(dict(schemaVersion=1, cases=pins), separators=(',', ':')).encode()
