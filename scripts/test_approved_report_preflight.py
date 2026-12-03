@@ -28,7 +28,7 @@ class Preflight(unittest.TestCase):
             root=Path(d);spec=files(root);out=root/'package.zip';seen=[]
             def refuse(reports):
                 seen.extend(reports);raise ValueError('synthetic refusal')
-            with self.assertRaises(ValueError):build.build(spec,out,root,preflight=refuse)
+            with self.assertRaises(ValueError):build.build(spec,out,root,preflight=refuse, photo_check=lambda data: None)
             self.assertEqual(len(seen),2);self.assertFalse(out.exists())
     def test_missing_and_unreadable_classpath_are_constant_and_never_run(self):
         import contextlib
@@ -52,7 +52,7 @@ class Preflight(unittest.TestCase):
             helper = PackageTests(); helper.root = root
             spec = helper.shared_spec(shared_outgoing=True)
             out = root / 'real-shared.zip'
-            result = build.build(spec, out, root)
+            result = build.build(spec, out, root, photo_check=lambda data: None)
             manifests, _, _, _, groups = validate_batch_package(result['path'])
             self.assertEqual(len(manifests), 2)
             self.assertEqual(groups, spec['sharedOriginals'])
@@ -61,7 +61,7 @@ class Preflight(unittest.TestCase):
                 bad['cases'][0]['report'].update(changes)
                 refused = root / ('refused-%s.zip' % index)
                 with self.assertRaises(ValueError):
-                    build.build(bad, refused, root)
+                    build.build(bad, refused, root, photo_check=lambda data: None)
                 self.assertFalse(refused.exists())
 
     def test_actual_jvm_regular_police_cd_cc_use_shared_semantics(self):
