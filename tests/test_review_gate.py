@@ -1,7 +1,11 @@
 import copy
 import importlib.util
+import io
+import json
 from pathlib import Path
 import unittest
+import urllib.error
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('review_gate', Path(__file__).resolve().parents[1] / 'scripts/ci/review_gate.py')
 gate = importlib.util.module_from_spec(spec)
@@ -211,6 +215,56 @@ class ReviewGateTest(unittest.TestCase):
         run_update(client, gql_node(reviews=[gql_review()]))
         self.assertEqual(client.statuses, [(HEAD, 'success')] * 3)
         # Relaxed gate: any qualifying review passes, with or without a coordinator decision.
+
+    def test_rate_limit_retry_honors_retry_after_and_succeeds(self):
+        class Resp:
+            def __init__(self, payload): self.payload = payload
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return self.payload
+        body = json.dumps({'message': 'API rate limit exceeded for installation'}).encode()
+        calls, sleeps = [], []
+        def fake_urlopen(req, timeout=0):
+            calls.append(req.full_url)
+            if len(calls) == 1:
+                raise urllib.error.HTTPError(req.full_url, 403, 'Forbidden', {'Retry-After': '7'}, io.BytesIO(body))
+            return Resp(json.dumps({'ok': True}).encode())
+        client = gate.Client('owner/repo', 'synthetic-token')
+        with patch.object(gate.urllib.request, 'urlopen', fake_urlopen), patch.object(gate.time, 'sleep', sleeps.append):
+            result = client.api('/pulls')
+        self.assertEqual({'ok': True}, result)
+        self.assertEqual([7], sleeps)
+        self.assertEqual(2, len(calls))
+
+    def test_graphql_rate_limited_errors_retry_then_fail_closed(self):
+        class Resp:
+            def __init__(self, payload): self.payload = payload
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self): return self.payload
+        attempts, sleeps = [], []
+        def fake_urlopen(req, timeout=0):
+            attempts.append(1)
+            if len(attempts) == 1:
+                return Resp(json.dumps({'errors': [{'type': 'RATE_LIMITED'}]}).encode())
+            return Resp(json.dumps({'data': {'ok': 1}}).encode())
+        client = gate.Client('owner/repo', 'synthetic-token')
+        with patch.object(gate.urllib.request, 'urlopen', fake_urlopen), patch.object(gate.time, 'sleep', sleeps.append):
+            self.assertEqual({'ok': 1}, client.graphql('query {}', {}))
+        self.assertEqual([gate.Client.RETRY_DELAYS[0]], sleeps)
+        self.assertEqual(2, len(attempts))
+
+    def test_non_rate_limit_403_never_sleeps_or_retries(self):
+        calls, sleeps = [], []
+        def fake_urlopen(req, timeout=0):
+            calls.append(1)
+            raise urllib.error.HTTPError(req.full_url, 403, 'Forbidden', {}, io.BytesIO(b'Resource not accessible'))
+        client = gate.Client('owner/repo', 'synthetic-token')
+        with patch.object(gate.urllib.request, 'urlopen', fake_urlopen), patch.object(gate.time, 'sleep', sleeps.append):
+            with self.assertRaises(urllib.error.HTTPError):
+                client.api('/pulls')
+        self.assertEqual(1, len(calls))
+        self.assertEqual([], sleeps)
 
     def test_sweep_refuses_silently_truncated_review_or_comment_evidence(self):
         class SweepClient:
