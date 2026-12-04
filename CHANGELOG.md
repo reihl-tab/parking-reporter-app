@@ -6,6 +6,68 @@ Every release gets a `v<version>` git tag, a matching entry here, and release no
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-04
+
+### Features
+
+- feat(readonly): optional bounded history window for own-case read (GET only), refs #1009 (32436ec)
+- feat(parking): ad-hoc batch builder for mixed category submissions (#998) (36405a1)
+- feat(fetch): bounded retry on transient fetch failures (#993 item 4) (e2a3245)
+- feat(fetch): distinct fetch-reason tokens (#993 item 3) (76bff19)
+- feat(batch): canonical ad-hoc batch builder (#993 item 2) (06b3627)
+- feat(submission): frozen green submission branch as filing lane (32f4de8)
+- feat(submission): owner-approved claim release route (RELEASE_HELD_CLAIM) (ad098be)
+
+### Fixes
+
+- fix(batch): refuse outgoing photos over the bridge size, side and pixel limits at build time; add compress helper (acb45a0)
+- fix(ci): route the review gate through GraphQL check runs (#1001) (f8f6a68)
+- fix(review-gate): import time for the rate-limit backoff, with retry tests (5423e9d)
+- fix(review-gate): guard backward pagination with hasPreviousPage (0c54efb)
+- fix(adhoc-batch): stage output and atomically rename so hard links cannot truncate inputs (028b3e3)
+- fix(review-gate): sweep via GraphQL to stop exhausting the REST rate limit (7377065)
+- fix: pin builder inputs to regular files under base (e479106)
+- fix(saved-route): paginate check-run reads (#993 item 1) (b969298)
+- fix(submission): late-bind the guard pin so the frozen-clock tests patch it (6be9181)
+- fix: compile Compose 1.13 against Android API 37.1 (fafa12f)
+
+### Other changes
+
+- Merge pull request #1012 from reihlinstinct/fix/test-summary-cleanup (0f0f39a)
+- test_summary: drop vestigial class= branch (Gemini low note on #1012) (b9d8289)
+- test_summary: close log handles explicitly and drop unused started binding (fixes #775) (ee31d58)
+- Merge pull request #1010 from reihlinstinct/feat/case-history-read (9444797)
+- docs+test(readonly): no upper-bound contract; future records dropped locally; result adds only 'from' (review 6175546093) (07fd6d5)
+- Merge pull request #1006 from reihlinstinct/fix/ksp-central-mirror (f7f1194)
+- Merge pull request #1007 from reihlinstinct/fix/outgoing-photo-bridge-limits (cbdd41c)
+- Merge pull request #1005 from reihlinstinct/feat/claims-release-tests (9039a25)
+- test(batch): synthetic preflight fixtures use the photo_check hook (581039e)
+- build: mirror KSP in both scopes, jitpack-exclusive tesseract, probe mirror (673d076)
+- Merge pull request #1000 from reihlinstinct/feat/fetch-bounded-retry (a00f933)
+- build: route general plugin resolution through the Central mirror too (7f9c61f)
+- build: resolve Central artifacts through Google-hosted mirror first (a6a5168)
+- Merge pull request #999 from reihlinstinct/feat/fetch-reason-tokens (2fbcaf9)
+- Merge pull request #884 from reihlinstinct/dependabot/gradle/androidx.compose-compose-bom-2026.11.01 (96de322)
+- test(claims): owner-approved claim release path coverage (plan 993 item 5) (8316230)
+- test(review-gate): adapt decision-writer tests to the snapshot flow; head check before lazy reads (fd27ab9)
+- test(review-gate): move GraphQL sweep into canonical source and adapt update tests (a82e46c)
+- Merge pull request #997 from reihlinstinct/fix/saved-route-check-run-pagination (c6c4e40)
+- Merge remote-tracking branch 'origin/main' into bump-884 (80e1842)
+- Merge pull request #983 from reihlinstinct/test/issue-979-entrypoint-sys-path (f96ae1a)
+- Merge pull request #972 from reihlinstinct/ci/ksp-warm-backoff (0486a6a)
+- Merge pull request #985 from reihlinstinct/review-gate-log-403-endpoint (f4014b0)
+- Merge current main into compose-bom 2026.11.01 update; keep both changelog sections (62463e2)
+- Merge pull request #994 from reihlinstinct/feat/claim-release-path (f2b70d0)
+- Merge pull request #995 from reihlinstinct/fix/review-gate-trigger (e2db6f3)
+- ci(review-gate): migrate off pull_request_target to unprivileged ping + workflow_run (92ad35f)
+- ci(review-gate): log the failing API endpoint and message on HTTP errors (a5cb333)
+- ci: rerun emulator (29) after a single EntryPointsTest Compose timeout (f7ee85b)
+- test(issue): put the repository root on the path so the entrypoint tests can patch trial.l2tp (#979) (6d7558b)
+- Merge main into compose-bom 2026.11.01 update; pin test follows the BOM bump (c323de3)
+- ci: back off longer on pinned KSP resolution failures (Maven Central 429) (3c1bc81)
+- Merge current main into Compose BOM update (697d12b)
+- build(deps): bump androidx.compose:compose-bom (997cfe0)
+
 ### Build
 - Compile against Android API 37.1 for Compose BOM 2026.11.01. Runtime target/minimum remain API 37/26; device acceptance is checked separately.
 ## [0.60.1] - 2026-12-03
